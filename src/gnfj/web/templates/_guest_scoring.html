@@ -1,0 +1,21 @@
+{# Admin: each scoring in progress (a new guest's rest, or a rescore; production: the fetching
+   machine's; elsewhere this server's), asked again every 5 s while any is; Stop removes its
+   request #}
+<section id="guest-scoring"{% if scoring %} hx-get="/admin/guest-scoring" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+<h3>Scoring in progress{% if scoring %} ({{ scoring|length }}){% endif %}</h3>
+{% if scoring %}
+<table>
+  <tr><th>Started</th><th>Name</th><th>Account</th><th>Progress</th><th></th></tr>
+  {% for s in scoring %}
+  <tr><td>{{ s.requested_at.strftime("%Y-%m-%d %H:%M") }} UTC</td><td>{{ s.name or "" }}</td>
+    <td class="muted">{{ s.email }}</td>
+    <td class="num">{{ "{:,}".format(s.done) }} of {{ "{:,}".format(s.total) }} ({{ s.done * 100 // s.total if s.total else 0 }}%){% if s.in_round %}<br><span class="muted small">fetch round: new jobs saved of those fetched</span>{% endif %}{% if s.eta %}<br><span class="muted small">{{ s.eta }} left</span>{% endif %}</td>
+    <td><button type="button" hx-post="/admin/guest-scoring/stop" hx-vals='{"email": "{{ s.email }}"}'
+      hx-target="#guest-scoring" hx-swap="outerHTML"
+      hx-confirm="Stop scoring {{ s.name or s.email }}'s jobs? Those scored so far stay.">Stop</button></td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">None in progress.</p>
+{% endif %}
+</section>

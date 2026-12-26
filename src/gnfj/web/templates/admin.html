@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Admin — gnfj.{% endblock %}
+{% block content %}
+<section class="admin">
+<h2>Admin</h2>
+<p><button class="job-start" hx-post="/fetch" hx-target="#banner"{% if busy %} disabled{% endif %}>Fetch</button>
+  <span class="muted">Pull new listings from every source, then score them. Progress shows in
+  the top bar.</span></p>
+<p><button class="job-start" hx-post="/score" hx-target="#banner"{% if busy %} disabled{% endif %}>Score new</button>
+  <span class="muted">Score any jobs that have no score yet. Fetch already scores the new ones;
+  this catches any left over (see <a href="/about">About</a>).</span></p>
+<h3>Fetching machine</h3>
+{% if worker %}
+<p>Running version {{ worker.version }}{% if worker.started_at %}, started {{ worker.started_at.strftime("%Y-%m-%d %H:%M") }} UTC{% endif %}.
+  {% if worker.version == version %}The same as this site's.{% else %}This site runs {{ version }}.{% endif %}</p>
+{% else %}
+<p class="muted">No worker has started against this database yet (or not since it began saying its version).</p>
+{% endif %}
+{% include "_last_fetch.html" %}
+{% include "_guest_scoring.html" %}
+{% include "_changed_profiles.html" %}
+<h3>Guest sign-ins</h3>
+{% if guest_logins %}
+<table>
+  <tr><th>When</th><th>Name</th><th>Persona</th><th>Where</th><th>Account</th></tr>
+  {% for g in guest_logins %}
+  <tr><td>{{ g.at.strftime("%Y-%m-%d %H:%M") }} UTC</td><td>{{ g.name }}</td>
+    <td>{{ roles[g.role].label if g.role in roles else g.role }}, {{ careers[g.career].label if g.career in careers else g.career }}</td>
+    {# Several places, one a line (a Lookup's can be dozens): the first few and how many #}
+    {% set where = g.location.splitlines() %}
+    <td>{{ where[:3]|join(", ") }}{% if where|length > 3 %} and {{ where|length - 3 }} more{% endif %}</td><td class="muted">{{ g.email }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No guest has signed in yet.</p>
+{% endif %}
+</section>
+<script type="module" src="{{ script('admin.js') }}"></script>
+{% endblock %}
+
+{% block body_class %} class="with-footer"{% endblock %}
+{% block footer %}
+<footer class="page-footer">
+  <span></span>
+  <span>Copyright © 2026 Carlton Schuyler</span>
+  <span></span>
+</footer>
+{% endblock %}

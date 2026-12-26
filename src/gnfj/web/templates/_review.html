@@ -1,0 +1,29 @@
+{# The job panel's Review section, for a job in the user's review sample #}
+<form class="review" hx-post="/review/{{ job.id }}" hx-target="#review">
+<h3>Review {% if review and review.dismissed %}<span class="review-state pending">dismissed</span>{% elif review %}<span class="review-state reviewed">✓ reviewed</span>{% else %}<span class="review-state pending">○ not reviewed yet</span>{% endif %}</h3>
+<p class="muted small">What should this job's verdict be, by your judgement? Bad location goes
+with a verdict or on its own.</p>
+<p>Should be:
+{% for v in verdicts %}
+  <label class="{{ v }}"><input type="radio" name="should_be" value="{{ v }}"{% if review and review.should_be == v %} checked{% endif %}> {{ v }}</label>
+{% endfor %}
+  <label><input type="radio" name="should_be" value=""{% if review and not review.should_be and not review.dismissed %} checked{% endif %}> none</label>
+  · <label class="bad-location"><input type="checkbox" name="bad_location"{% if review and review.bad_location %} checked{% endif %}> bad location</label>
+</p>
+<p><label>Level should be:
+  <select name="level">
+  {% set now = (review.level if review and review.level else (job.level or "unspecified")) %}
+  {% for key, name in level_names.items() %}<option value="{{ key }}"{% if key == now %} selected{% endif %}>{{ name }}{% if key == (job.level or "unspecified") %} (as now){% endif %}</option>{% endfor %}
+  </select></label></p>
+<p>What the score got wrong:
+{% for r in reasons %}
+  <label><input type="checkbox" name="reasons" value="{{ r }}"{% if review and r in review.reasons %} checked{% endif %}> {{ r }}</label>
+{% endfor %}
+</p>
+<p><textarea name="note" rows="2" placeholder="Note (optional)">{{ review.note if review else "" }}</textarea></p>
+<p>{% if job.verdict %}<button type="submit" name="agree" value="1" title="Save its verdict as it is ({{ job.verdict }}), with any note">Its verdict is right</button> {% endif %}
+<button type="submit">{{ "Save review" if not review or review.dismissed else "Update review" }}</button>
+{% if not (review and review.dismissed) %}<button type="submit" name="dismiss" value="1" title="Leave it unreviewed and out of the lists">Dismiss</button>{% endif %}
+{% if saved %}<span class="muted">Saved.</span>{% endif %}
+{% if problem %}<span class="error">{{ problem }}</span>{% endif %}</p>
+</form>

@@ -1,0 +1,8 @@
+{# After a save toggle's click: it, the job's other one when shown, and after a click in the
+   panel its Status. asks: unsaving waits for an answer (unsavedialog.ts), nothing changed.
+   stages: the panel is shown, so its stages too (saving puts the posting in My Jobs) #}
+{% from "_save.html" import save %}
+{{ save(job, where, kept=kept, flash=job.saved and not kept and not asks) }}
+{% if other %}{{ save(job, "panel" if where == "row" else "row", oob=true, kept=kept) }}{% endif %}
+{% if stages %}{% with stages_oob = true %}{% include "_stages.html" %}{% endwith %}{% endif %}
+{% if where == "panel" %}<div id="status" hx-swap-oob="true">{% include "_status.html" %}</div>{% endif %}

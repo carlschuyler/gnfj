@@ -1,0 +1,37 @@
+{% from "_save.html" import save %}
+{# Each cell says its column; the ones not shown are hidden (the Columns picker) #}
+{% macro njobs(n) %}{{ "{:,}".format(n or 0) }} {{ "job" if n == 1 else "jobs" }}{% endmacro %}
+{% macro col(name) %} data-col="{{ name }}"{% if name not in vis %} hidden{% endif %}{% endmacro %}
+{% for j in jobs %}
+<tr data-job="{{ j.id }}">
+  <td{{ col('score') }} class="num score-cell {{ band(j.score) if j.score is not none }}">
+    {# Not interested takes the job out of the list (shown again by the filters' Show) #}
+    {% if not j.unwanted %}<button type="button" class="hide unwant" title="Not interested: out of your list" aria-label="Not interested"
+      hx-post="/jobs/{{ j.id }}/flag" hx-vals='{"flag": "unwanted", "on": "1"}' hx-target="closest tr" hx-swap="delete">{% include "_thumbs_down.html" %}</button>{% endif %}
+    {{ save(j, "row") }}
+    {{ j.score if j.score is not none else '–' }}
+    {% if j.verdict == 'bad location' %}<div class="small bad-location">bad location</div>{% endif %}</td>
+  <td{{ col('role') }}><div class="role" title="{{ j.title }}"><a href="/jobs/{{ j.id }}" title="{{ j.title }}" data-highlighted="/jobs/{{ j.id }}/highlighted" hx-get="/jobs/{{ j.id }}" hx-target="#drawer-body"
+         hx-trigger="click[!ctrlKey&&!metaKey&&!shiftKey]">{{ j.title }}</a>
+    <a href="{{ j.url }}" target="_blank" rel="noopener" class="muted pop" title="Original posting">↗</a></div>
+    {% if j.summary %}<div class="muted">{{ j.summary }}</div>{% endif %}</td>
+  <td{{ col('company') }} class="company-cell">{{ j.company }}
+    <span class="cell-tools" data-company="{{ j.company }}"><button type="button" class="only" title="Only {{ j.company }} ({{ njobs(company_jobs.get(j.company)) }})" aria-label="Only {{ j.company }}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2.4" fill="currentColor"/></svg></button><button type="button" class="hide" title="Hide {{ j.company }} ({{ njobs(company_jobs.get(j.company)) }}): add it to My Hidden Companies (Preferences)" aria-label="Hide {{ j.company }}"><img src="/ui/static/hide.png" alt=""></button></span></td>
+  <td{{ col('location') }}><div class="loc" title="{{ j.location }}">{% if j.work_mode and j.work_mode != 'unknown' %}<span class="mode {{ j.work_mode }}">{{ j.work_mode }}</span> {% endif %}{{ j.location|truncate(100, true, "…", 0) }}</div></td>
+  <td{{ col('salary') }} class="nowrap">{{ j.salary or '' }}</td>
+  <td{{ col('posted') }} class="muted nowrap">{{ j.posted_at|ago }}</td>
+  <td{{ col('level') }} class="muted">{% if j.level %}{{ level_names[j.level] }}{% if j.level_guessed %} <span class="small">(guessed)</span>{% endif %}{% endif %}</td>
+  <td{{ col('source') }} class="muted company-cell">{{ j.source }}
+    <span class="cell-tools" data-source="{{ j.source }}"><button type="button" class="only" title="Only {{ j.source }} ({{ njobs(source_jobs.get(j.source)) }})" aria-label="Only {{ j.source }}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2.4" fill="currentColor"/></svg></button><button type="button" class="hide" title="Hide {{ j.source }} ({{ njobs(source_jobs.get(j.source)) }}): uncheck it in My Sources (Preferences)" aria-label="Hide {{ j.source }}"><img src="/ui/static/hide.png" alt=""></button></span></td>
+  <td{{ col('status') }} class="muted">{% for f in j.flags %}{{ flag_names[f] }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+</tr>
+{% else %}
+<tr><td colspan="{{ vis|length }}" class="muted">No jobs yet.</td></tr>
+{% endfor %}
+{% if total %}
+<tr class="pager"><td colspan="{{ vis|length }}">
+  {% if pages > 1 %}<button type="button" data-page="{{ page - 1 }}"{% if page == 1 %} disabled{% endif %}>‹ Prev</button>{% endif %}
+  <span class="muted">{{ "{:,}".format(first) }}–{{ "{:,}".format(last) }} of {{ "{:,}".format(total) }}</span>
+  {% if pages > 1 %}<button type="button" data-page="{{ page + 1 }}"{% if page == pages %} disabled{% endif %}>Next ›</button>{% endif %}
+</td></tr>
+{% endif %}

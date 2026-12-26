@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}How to import from job sites — gnfj.{% endblock %}
+{% block content %}
+<article class="about">
+<h2>Importing jobs from job sites</h2>
+<p>gnfj can't fetch some job sites itself. A small browser script adds buttons to their job
+pages, so you can add a job while you're looking at it. It reads only the page you opened:
+it never follows links or visits other pages.</p>
+
+<h3>Install it</h3>
+<ol>
+  <li>Install the <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">Tampermonkey</a>
+    extension in your browser. In Chrome or Edge, also open the extension's details and turn
+    on <strong>Allow User Scripts</strong>.</li>
+  <li><a href="/userscripts/gnfj-import.user.js">Install gnfj's import script</a>.
+    Tampermonkey opens it and asks to install it: click <strong>Install</strong>.</li>
+  <li>The script sends jobs to this gnfj, the one you install it from (<code>{{ request.base_url|string|trim("/") }}</code>).
+    To send them elsewhere, choose <strong>Set gnfj address…</strong> in Tampermonkey's menu
+    on a job page. Tampermonkey asks once to let the script reach a new address.</li>
+</ol>
+
+<h3>Use it</h3>
+<p>Open a job's page on one of these sites. Its buttons are at the bottom right.</p>
+<table class="rules">
+  <tr><th>elempleo, Computrabajo, Buscojobs</th><td><strong>→ gnfj</strong> adds the job;
+    <strong>★ Save to gnfj</strong> adds it as saved.</td></tr>
+  <tr><th>Indeed, Indeed Costa Rica, LinkedIn</th><td><strong>★ Save to gnfj</strong> keeps
+    just the link and a title you confirm, as saved; these sites don't allow reading their
+    pages.</td></tr>
+</table>
+<p>When gnfj gets a newer version of the script, install it again from the link above.</p>
+</article>
+{% endblock %}

@@ -1,0 +1,24 @@
+{# Admin: users whose preferences changed since their jobs were scored, and Rescore, which asks
+   for each one's jobs to be scored again (as a new guest's rest: in the background, newest
+   first; its progress under Scoring in progress) #}
+<section id="changed-profiles">
+<h3>Profiles changed since scored</h3>
+{% if changed %}
+<p class="muted">These users' jobs were scored under preferences they've since changed, or
+  before scores recorded which preferences they came from. Rescore scores those jobs again,
+  newest first, in the background; their old scores show meanwhile.</p>
+<table>
+  <tr><th>Name</th><th>Account</th><th>Jobs to score again</th><th></th></tr>
+  {% for c in changed %}
+  <tr><td>{{ c.name or "" }}</td><td class="muted">{{ c.email }}</td>
+    <td class="num">{{ "{:,}".format(c.stale) }}</td>
+    <td class="muted">{% if c.asked %}being scored{% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% if changed|rejectattr("asked")|list %}
+<p><button type="button" hx-post="/admin/rescore" hx-target="#changed-profiles" hx-swap="outerHTML">Rescore them</button></p>
+{% endif %}
+{% else %}
+<p class="muted">None: every user's jobs are scored under their preferences as they are now.</p>
+{% endif %}
+</section>

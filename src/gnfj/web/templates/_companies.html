@@ -1,0 +1,4 @@
+{% for name, n in companies %}<label data-jobs="{{ n }}" data-order="{{ loop.index }}"><input type="checkbox" name="company" value="{{ name }}"{% if name in f.company %} checked{% endif %}> <span class="name">{{ name or "(no company)" }} ({{ "{:,}".format(n) }})</span>
+  <span class="row-tools"><button type="button" class="only" title="Only {{ name }}" aria-label="Only {{ name }}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2.4" fill="currentColor"/></svg></button><button type="button" class="hide" title="Hide {{ name }}: add it to My Hidden Companies (Preferences)" aria-label="Hide {{ name }}"><img src="/ui/static/hide.png" alt=""></button></span></label>
+{% else %}<p class="muted small">No companies</p>
+{% endfor %}

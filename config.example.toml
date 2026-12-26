@@ -1,0 +1,170 @@
+# Copy to config.toml and edit. Secrets come from the environment, not this file:
+#   ADZUNA_APP_ID, ADZUNA_APP_KEY,
+#   USAJOBS_API_KEY, USAJOBS_EMAIL,
+#   TJFG_SESSIONID (Tech Jobs for Good premium login cookie),
+#   RELIEFWEB_APPNAME,
+#   GNFJ_APP_DATABASE_URL (Postgres, e.g. postgresql://user:pass@host:5432/gnfj; else db_path
+#   below), GNFJ_FETCH_DATABASE_URL (the worker's fetch store; else the app's database)
+
+db_path = "gnfj.db"
+
+# Seconds between requests to one host. Workable defaults to 3 (it blocks for a day).
+# A domain covers its subdomains, each spaced on its own: "myworkdayjobs.com" = 0.25
+[throttle]
+default = 0.5
+hosts = { "apply.workable.com" = 3 }
+
+# Public ATS job boards. Values are the board slug in the company's careers URL:
+#   boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.ashbyhq.com/<slug>
+[sources.greenhouse]
+boards = ["anthropic", "stripe"]
+
+[sources.lever]
+companies = ["palantir"]
+
+[sources.ashby]
+boards = ["openai"]
+
+[sources.hn]
+enabled = true
+
+[sources.remotive]
+searches = ["backend", "kotlin"]
+
+[sources.himalayas]
+params = { country = "US" }                      # jobs open to US residents
+max_pages = 3                                    # 20 jobs a page
+searches = [
+  { q = "linguist" },
+  { q = "translator" },
+  { q = "software engineer", employment_type = "Contractor" },
+  # Entry-level roles ("Junior" isn't one of Himalayas' seniority values)
+  { q = "software engineer", seniority = "Entry-level" },
+  { q = "data", seniority = "Entry-level" },
+  { q = "analyst", seniority = "Entry-level" },
+  # Senior and mid-level, and frontend for the early-career user
+  { q = "software engineer", seniority = "Senior" },
+  { q = "backend", seniority = "Senior" },
+  { q = "software engineer", seniority = "Mid-level" },
+  { q = "frontend", seniority = "Entry-level" },
+  { q = "frontend", seniority = "Mid-level" },
+  { q = "react", seniority = "Entry-level" },
+  { q = "react", seniority = "Mid-level" },
+]
+
+# Eightfold career sites: the careers site's address and the company's domain there;
+# `location` and `searches` narrow big boards. Descriptions take a request per job; max_jobs
+# caps each site. Each site's requests are spaced `delay` seconds apart (default 2):
+# Eightfold rate-limits.
+[sources.eightfold]
+max_jobs = 500
+
+[[sources.eightfold.sites]]
+company = "Netflix"
+url = "https://explore.jobs.netflix.net"
+domain = "netflix.com"
+
+[[sources.eightfold.sites]]
+company = "Qualcomm"
+url = "https://qualcomm.eightfold.ai"
+domain = "qualcomm.com"
+location = "United States"
+searches = ["software"]
+
+# Working Nomads: its newest few dozen remote jobs only, so it catches more fetched often.
+[sources.workingnomads]
+categories = ["Development", "Management"]  # as the API names them
+
+# Simplify's New-Grad-Positions list: new-grad and entry-level roles (no descriptions).
+[sources.simplify]
+categories = ["Software", "AI/ML/Data", "Product"]
+max_age_days = 60
+
+# Workday career sites: the URL of the org's jobs page. `searches` narrows big boards.
+[sources.workday]
+max_jobs = 100                                   # per site and search; 1 request per job
+sites = [
+  { url = "https://rand.wd5.myworkdayjobs.com/External_Career_Site", company = "RAND" },
+  { url = "https://bah.wd1.myworkdayjobs.com/BAH_Jobs", company = "Booz Allen Hamilton", searches = ["intelligence analyst", "linguist"] },
+]
+
+[sources.linguistlist]
+feeds = ["jobs"]                                 # also: "internships"
+
+[sources.workable]
+accounts = [{ account = "openfn", company = "OpenFn" }]
+
+[sources.bamboohr]
+slugs = []                                       # e.g. { slug = "acme", company = "Acme" }
+
+[sources.smartrecruiters]
+companies = []                                   # as in careers.smartrecruiters.com/<company>
+
+[sources.recruitee]
+companies = []                                   # subdomains of recruitee.com
+
+[sources.personio]
+slugs = []                                       # e.g. { slug = "acme", company = "Acme" }
+
+[sources.teamtailor]
+hosts = []                                       # "acme" (.teamtailor.com) or "careers.acme.com"
+
+[sources.pinpoint]
+slugs = []                                       # e.g. { slug = "acme", company = "Acme" }
+
+[sources.dover]
+slugs = []                                       # as in app.dover.com/jobs/<slug>
+
+[sources.getonbrd]
+searches = ["costa rica"]                        # full-text; up to 100 jobs a page
+max_pages = 3
+
+[sources.reliefweb]
+max_jobs = 300                                   # per search; bodies included, no extra requests
+searches = ["", "analyst"]                       # "" = latest jobs
+
+[sources.techjobsforgood]
+max_pages = 10                                   # 30 jobs a page; ~35 for all of premium
+
+[sources.adzuna]
+countries = ["us", "mx", "gb", "ca", "es", "sg", "be", "fr", "ch", "de", "au", "nz"]  # every search in each
+max_pages = 1250                                 # per search, 50 jobs a page; weekly_requests decides
+monthly_requests = 5000                          # the plan's limit (Sources page shows use)
+weekly_requests = 1250                           # in any 7 days: a quarter of the month's
+max_days_old = 30                                # only jobs posted in the last 30 days
+searches = [                                     # titles: precise; "trainer" drops AI-trainer gigs
+  { title_only = "backend", what_exclude = "trainer" },
+  { title_only = "frontend", what_exclude = "trainer" },
+  { title_only = "front end", what_exclude = "trainer" },  # "Front End"; not "Frontend"
+  { title_only = "full stack", what_exclude = "trainer" },
+  { title_only = "junior", what_exclude = "trainer" },
+  { title_only = "senior", what_exclude = "trainer" },
+  { title_only = "staff", what_exclude = "trainer" },
+  { title_only = "software", what_exclude = "trainer" },
+  { title_only = "engineer", what_exclude = "trainer" },
+  { title_only = "developer", what_exclude = "trainer" },
+  { title_only = "architect", what_exclude = "trainer" },
+  { title_only = "intelligence", what_exclude = "trainer" },
+  { title_only = "linguist", what_exclude = "trainer" },
+  { title_only = "nlp", what_exclude = "trainer" },
+  { title_only = "search", what_exclude = "trainer" },
+  { title_only = "product owner", what_exclude = "trainer" },
+  { title_only = "application", what_exclude = "trainer" },
+  # Spanish: Mexico and Spain
+  { title_only = "desarrollador", what_exclude = "trainer", countries = ["mx", "es"] },
+  { title_only = "ingeniero", what_exclude = "trainer", countries = ["mx", "es"] },
+  { title_only = "programador", what_exclude = "trainer", countries = ["mx", "es"] },
+  { title_only = "arquitecto", what_exclude = "trainer", countries = ["mx", "es"] },
+  { title_only = "inteligencia", what_exclude = "trainer", countries = ["mx", "es"] },
+  { title_only = "lingüista", what_exclude = "trainer", countries = ["mx", "es"] },
+  { title_only = "aplicaciones", what_exclude = "trainer", countries = ["mx", "es"] },
+]
+
+# Searches are USAJobs API query params. JobCategoryCode is the OPM occupational series.
+[sources.usajobs]
+params = { HiringPath = "public" }               # skip internal/veterans-only postings
+searches = [
+  { JobCategoryCode = "0132" },                  # Intelligence
+  { JobCategoryCode = "1040" },                  # Language Specialist
+  { Keyword = "software engineer", RemoteIndicator = "True" },
+]

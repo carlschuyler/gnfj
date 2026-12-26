@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Resumes — gnfj.{% endblock %}
+{% block content %}
+<section class="resumes">
+<h2>Resumes</h2>
+<p class="muted">Your resumes, newest first. Keep as many as you like; a title helps tell them
+apart. Replace swaps in a new file and keeps the title.</p>
+{% if error %}<p class="bad-location">{{ error }}</p>{% endif %}
+<form class="resume-upload" method="post" action="/resumes" enctype="multipart/form-data">
+  <input type="file" name="file" accept="{{ accept }}" required>
+  <input type="text" name="title" placeholder="Title (optional)">
+  <button type="submit">Upload</button>
+</form>
+{% for r in resumes %}
+<div class="resume-item">
+  <div class="what"><a href="/resumes/{{ r.id }}" target="_blank" rel="noopener">{{ r.title or r.filename }}</a>
+    {% if r.title %}<span class="muted small">{{ r.filename }}</span>{% endif %}
+    <div class="muted small"><span title="{{ r.uploaded_at.isoformat() }}">uploaded {{ r.uploaded_at|ago }}</span>
+      ({{ r.uploaded_at.strftime("%Y-%m-%d %H:%M") }} UTC)</div></div>
+  <form method="post" action="/resumes/{{ r.id }}/replace" enctype="multipart/form-data">
+    <input type="file" name="file" accept="{{ accept }}" required aria-label="New file for {{ r.title or r.filename }}">
+    <button type="submit">Replace</button>
+  </form>
+  <form method="post" action="/resumes/{{ r.id }}/delete" onsubmit='return confirm({{ ("Delete " ~ (r.title or r.filename) ~ "?")|tojson }})'>
+    <button type="submit">Delete</button>
+  </form>
+</div>
+{% else %}
+<p class="muted">No resumes yet.</p>
+{% endfor %}
+</section>
+{% endblock %}

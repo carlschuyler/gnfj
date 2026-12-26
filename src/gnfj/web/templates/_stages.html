@@ -1,0 +1,45 @@
+{# The job's application stages, in no fixed order, each its own button: put its posting in
+   My Jobs (done once its entry has files; not for guests), download its folder (done once
+   downloaded; downloading again asks first: folderdialog.ts), application sent (asks when:
+   sentdialog.ts). Its requests re-render this; save_oob: the job's save toggles too (putting
+   the posting there saves it; sent changes it), `other`: the list row's as well. stages_oob:
+   re-rendered after a save toggle's click (saving puts the posting there) #}
+{% from "_save.html" import save %}
+<div id="stages-{{ job.id }}" class="job-stages"{% if stages_oob %} hx-swap-oob="true"{% endif %}>
+{% set stage_vals = 'js:{"view": "stages", "other": !!document.getElementById("save-row-' ~ job.id ~ '")}' %}
+{% if not request.state.guest %}
+{# Done: its ✓ unsaves the job, as the save toggle atop the panel does (and as that one's
+   click, so the asking before deleting files works alike); its words go to its entry #}
+{% if posting %}<span class="flag on saved-stage"><button type="button" class="tick" title="Unsave this job" aria-label="Unsave this job" aria-pressed="true"
+  hx-post="/jobs/{{ job.id }}/flag" hx-target="#save-panel-{{ job.id }}" hx-swap="outerHTML"
+  hx-vals='js:{"flag": "saved", "on": "", "view": "save", "where": "panel", "other": !!document.getElementById("save-row-{{ job.id }}"), "files": document.getElementById("save-panel-{{ job.id }}").dataset.files === "1"}'>✓</button>
+  <a href="/jobs/{{ job.id }}/my-jobs" title="Its entry in My Jobs">Saved in My Jobs →</a></span>
+{% else %}<button type="button" class="flag" title="Put its posting in My Jobs (this saves the job)"
+  hx-post="/jobs/{{ job.id }}/steps" hx-vals='{{ stage_vals }}' hx-target="#stages-{{ job.id }}" hx-swap="outerHTML">○ Put posting in My Jobs</button>{% endif %}
+{% endif %}
+{# The (i) inside its box: the box is the span, as a button can't go inside a link #}
+<span class="stage folder-stage{% if downloaded_at %} done{% endif %}"><a class="job-folder" href="/jobs/{{ job.id }}/folder.zip" download
+  {%- if downloaded_at %} data-downloaded-on="{{ downloaded_at.strftime('%b %-d, %Y') }}" title="Downloaded {{ downloaded_at.strftime('%b %-d, %Y') }}"{% endif %}>Download to Jobs Folder</a>
+  <button type="button" class="info" popovertarget="folder-help-{{ job.id }}"
+    aria-label="What Download to Jobs Folder does" title="What Download to Jobs Folder does">i</button></span>
+<div id="folder-help-{{ job.id }}" class="info-pop" popover>
+  <h4>Download to Jobs Folder</h4>
+  <p>Downloads a folder for this job, with its posting in it, as a .zip. Unzip it where you
+    keep your job applications and work on the application there: the resume and cover letter
+    for this job.</p>
+  <p>Once downloaded, it shows as done. Downloading again asks first, saying when it was last
+    downloaded.</p>
+</div>
+<form class="stage" hx-post="/jobs/{{ job.id }}/flag" hx-target="#stages-{{ job.id }}" hx-swap="outerHTML"
+  hx-vals='{{ stage_vals }}'{% if not job.applied %} data-asks-sent{% endif %}>
+  <input type="hidden" name="flag" value="applied">
+  <input type="hidden" name="on" value="{{ '' if job.applied else '1' }}">
+  <input type="hidden" name="sent_on" value="">
+  <button type="submit" class="flag{% if job.applied %} on{% endif %}" aria-pressed="{{ 'true' if job.applied else 'false' }}"
+    title="{{ 'Not sent after all' if job.applied else 'Mark the application sent' }}">{{ '✓' if job.applied else '○' }} Application sent</button>
+{% if job.applied and sent_at %}<span class="muted small" title="{{ sent_at.isoformat() }}">{{ sent_at.strftime("%b %-d, %Y") }}</span>
+{% if entry %}<button type="button" class="link small" data-sent-action="/applications/{{ entry }}/sent-date"
+  data-sent-title="When was it sent?" data-sent-date="{{ sent_at.strftime('%Y-%m-%d') }}">Change date</button>{% endif %}{% endif %}
+</form>
+</div>
+{% if save_oob %}{{ save(job, "panel", oob=true) }}{% if other %}{{ save(job, "row", oob=true) }}{% endif %}{% endif %}

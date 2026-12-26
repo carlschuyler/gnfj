@@ -1,0 +1,15 @@
+{# The guest's account setup: which step of how many, how far through it and for how long,
+   with a bar for all the steps; asked again every second till done (then the answer sends
+   the browser to the job list) #}
+{% if failed %}
+<p id="guest-setup" class="error" role="alert">Setting up your account didn't work.
+  {% if back %}<a href="{{ back }}">Go back</a> and try again.{% endif %}</p>
+{% else %}
+<div id="guest-setup" class="guest-setup" role="status"
+  hx-get="/login/guest/setup?ticket={{ ticket|urlencode }}" hx-trigger="load delay:1s"
+  hx-swap="outerHTML">
+  <p><span class="spinner" aria-hidden="true"></span>
+    {% if step %}Step {{ step }} of {{ of }}: {% endif %}{{ text }}{% if total %} ({{ "{:,}".format(done) }} of {{ "{:,}".format(total) }}){% endif %}…{% if secs %} {{ secs }} s{% endif %}</p>
+  <div class="setup-bar"><div style="width:{{ percent }}%"></div></div>
+</div>
+{% endif %}

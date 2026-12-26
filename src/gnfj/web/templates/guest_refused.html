@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Guest link not valid — gnfj.{% endblock %}
+{% block content %}
+<main class="auth">
+<h2>This guest link has expired or isn't valid</h2>
+<p>Guest links work once, for a short time. Open a new one from where you found it.</p>
+{% if back %}<p><a href="{{ back }}">Go back</a></p>{% endif %}
+</main>
+{% endblock %}

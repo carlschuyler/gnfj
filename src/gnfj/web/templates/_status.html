@@ -1,0 +1,13 @@
+{# The job's flags, besides saved (its toggle is atop the panel) and application sent (a stage:
+   _stages.html): Not interested, a button turning it on or off, re-rendering this. Turned on,
+   it takes the job's row out of the jobs page's list, which leaves such jobs out #}
+{% set remove_row = "document.querySelector('tr[data-job=&quot;" ~ job.id ~ "&quot;]')?.remove()" %}
+<span class="job-flags">
+<button type="button" class="flag{% if job.unwanted %} on{% endif %}" aria-pressed="{{ 'true' if job.unwanted else 'false' }}"
+  title="{{ 'Interested after all' if job.unwanted else 'Out of your list; Show brings it back' }}"
+  hx-post="/jobs/{{ job.id }}/flag" hx-vals='{"flag": "unwanted", "on": "{{ '' if job.unwanted else '1' }}"}' hx-target="#status"
+  {% if not job.unwanted %}hx-on::after-request="{{ remove_row }}"{% endif %}>{% include "_thumbs_down.html" %} Not interested</button>
+</span>
+{% if kept %}<p class="muted small">It stays in My Jobs: it has notes there, or is sent.</p>{% endif %}
+{# After a change here, the panel's save toggle shows it too #}
+{% if save_oob %}{% from "_save.html" import save %}{{ save(job, "panel", oob=true, kept=kept) }}{% endif %}

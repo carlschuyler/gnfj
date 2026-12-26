@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Try it as a guest — gnfj.{% endblock %}
+{% block content %}
+<main class="auth guest">
+<h2>Try it as a guest</h2>
+<p>You get an account of your own for one day. Nothing you do is shared with other guests.
+Your account and everything in it are deleted after 24 hours, or as soon as you sign out.
+You can, however, close your browser and then come back later during the same day.</p>
+<p class="muted">Your choices below set up your scoring so jobs that suit you rank first. You
+can change them later in Preferences. Guests can't upload resumes, save application files,
+review scores, see the sources or start fetching.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/login/guest" class="guest-form">
+  <input type="hidden" name="ticket" value="{{ ticket }}">
+  <label>Your name <input name="name" value="{{ form.name or '' }}" maxlength="100" required autofocus></label>
+  <label>Role
+    <select name="role" required>
+      <option value="">Choose…</option>
+      {% for key, r in roles.items() %}<option value="{{ key }}"{% if form.role == key %} selected{% endif %}>{{ r.label }}</option>{% endfor %}
+    </select></label>
+  <label>Career point
+    <select name="career" required>
+      <option value="">Choose…</option>
+      {% for key, c in careers.items() %}<option value="{{ key }}"{% if form.career == key %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+    </select></label>
+  {# Lookup (guest.ts): the box's US ZIP codes and cities become the places near them
+     (POST /login/guest/places), one a line, to edit; Start takes the lines as they are #}
+  <div class="places-field">
+  <label>Where you'd work <span class="muted small">(optional: a US ZIP code or city, or a city
+    elsewhere with its country, like "Naples, Italy"; then Lookup for the places within 50
+    miles. Or a state or country, as job listings write it.
+    Edit the list as you like, one place a line. Without any, where a job is doesn't count.)</span>
+    <textarea name="location" rows="4" class="places">{{ form.location or '' }}</textarea></label>
+  {% include "_places_lookup.html" %}
+  </div>
+  {# Places they'd move to (their Relocate places): the same, to fill the same way #}
+  <div class="places-field">
+  <label>Where you'd move to <span class="muted small">(optional: places you'd relocate for a
+    job, the same way; then the job list's Location filter has Relocate)</span>
+    <textarea name="relocate" rows="2" class="places">{{ form.relocate or '' }}</textarea></label>
+  {% include "_places_lookup.html" %}
+  </div>
+  {% include "_places_help.html" %}
+  {# Optional, any role: jobs asking for one of these count it in their favor #}
+  <details class="guest-languages"{% if form.languages %} open{% endif %}>
+    <summary>Languages you speak <span class="muted small">(optional)</span></summary>
+    <div class="language-list">
+      {% for lang in languages %}<label><input type="checkbox" name="language" value="{{ lang }}"{% if lang in (form.languages or []) %} checked{% endif %}> {{ lang }}</label>{% endfor %}
+    </div>
+  </details>
+  <button type="submit">Start</button>
+  <p class="working" role="status" hidden><span class="spinner" aria-hidden="true"></span>
+    Starting…</p>
+</form>
+</main>
+<script type="module" src="{{ script('guest.js') }}"></script>
+{% endblock %}

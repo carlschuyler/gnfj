@@ -1,0 +1,17 @@
+<h3>Fit</h3>
+{% if job.score is not none %}
+<p><strong class="{{ band(job.score) }}">{{ job.score }}</strong> · <strong class="{{ job.verdict|replace(' ', '-') }}">{{ job.verdict }}</strong>
+  {% if job.work_mode %}<span class="mode {{ job.work_mode }}">{{ job.work_mode }}</span>{% endif %}
+  — {{ job.summary }}</p>
+{% endif %}
+{# For a job in the user's review sample: the review, under its score's summary #}
+{% if in_sample %}<div id="review">{% include "_review.html" %}</div>
+{% elif can_review %}<p><button type="button" hx-post="/review/{{ job.id }}/add" hx-target="closest p"
+  hx-swap="outerHTML" title="Add it to your review sample and review its score">Review This</button></p>{% endif %}
+{% if job.score is not none %}
+<table><tr>
+  <td><strong>Pros</strong><ul>{% for p in job.pros %}<li>{{ p }}</li>{% endfor %}</ul></td>
+  <td><strong>Cons</strong><ul>{% for c in job.cons %}<li>{{ c }}</li>{% endfor %}</ul></td>
+</tr></table>
+<p><strong>Level</strong> {% if job.level %}{{ level_names[job.level] }}{% if job.level_guessed %} (guessed){% endif %}, from {{ job.level_why }}{% else %}<span class="muted">unspecified: neither the title nor the text says</span>{% endif %}</p>
+{% endif %}

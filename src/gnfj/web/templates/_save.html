@@ -1,0 +1,20 @@
+{# Save toggle, in a jobs list row (where "row") and atop the job's panel or page ("panel"):
+   saves a job, or unsaves a saved one, whatever its other flags. Each
+   slot is replaced by the response, which also updates the job's other slot when it's shown
+   (and the panel's Status after a click there). kept: unsaving was refused, as the job's My
+   Jobs entry has files or is sent. flash: just saved, so it says so for a moment. Atop a
+   saved job's panel, "In My Jobs" beside it goes to its entry there. The slot's data-files:
+   unsaving deletes the entry's files, as asked (unsavedialog.ts). In a row, a job whose
+   application was sent shows the Sent icon instead of the bookmark #}
+{% macro save(j, where, oob=false, kept=false, flash=false) -%}
+{% set other = "panel" if where == "row" else "row" -%}
+{% set saved = j.saved or j.applied -%}{#- in My Jobs: saved, or sent -#}
+<span id="save-{{ where }}-{{ j.id }}" class="save-slot"{% if oob %} hx-swap-oob="true"{% endif %}>
+<button type="button" class="save{% if saved %} saved{% endif %}"
+  title="{{ 'In My Jobs with notes, or sent, so it stays there' if kept else 'Application sent' if where == 'row' and j.applied else 'Unsave this job' if saved else 'Save this job' }}" aria-label="{{ 'Unsave this job' if saved else 'Save this job' }}" aria-pressed="{{ 'true' if saved else 'false' }}"
+  hx-post="/jobs/{{ j.id }}/flag" hx-target="#save-{{ where }}-{{ j.id }}" hx-swap="outerHTML"
+  hx-vals='js:{"flag": "saved", "on": "{{ "" if saved else "1" }}", "view": "save", "where": "{{ where }}", "other": !!document.getElementById("save-{{ other }}-{{ j.id }}"), "files": document.getElementById("save-{{ where }}-{{ j.id }}").dataset.files === "1"}'>{% if where == "row" and j.applied %}<img class="sent-plane" src="/ui/static/sent.png" width="14" height="14" alt="">{% else %}<svg viewBox="0 0 16 16" width="{{ 14 if where == 'row' else 18 }}" height="{{ 14 if where == 'row' else 18 }}" aria-hidden="true"><path d="M4 2h8v12l-4-3-4 3z" fill="{{ 'currentColor' if saved else 'none' }}" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>{% endif %}</button>
+{%- if flash %}<span class="save-flash" role="status">Saved</span>{% endif -%}
+{%- if saved and where == "panel" %} <a class="in-my-jobs small" href="/jobs/{{ j.id }}/my-jobs">In My Jobs</a>{% endif -%}
+</span>
+{%- endmacro %}

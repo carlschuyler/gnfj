@@ -1,0 +1,7 @@
+{# The nav's Send feedback box; sending it brings back an empty one, saying it was sent #}
+<form class="feedback-form" hx-post="/feedback" hx-swap="outerHTML">
+  <input type="hidden" name="page" value="{{ page }}">
+  <textarea name="message" rows="6" required placeholder="What works, what doesn't, what you'd like"></textarea>
+  <div class="feedback-tools">{% if sent %}<span class="muted">Sent. Thanks!</span>{% elif sent is not none and not sent %}<span class="muted">Type a message first.</span>{% endif %}
+    <button type="submit">Send</button></div>
+</form>

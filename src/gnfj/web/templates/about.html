@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}About — gnfj.{% endblock %}
+{% block content %}
+<article class="about">
+<nav class="tabs subtabs">
+  <a href="#gnfj">gnfj.</a><a href="#ranking">How jobs are ranked</a><a href="#license">License</a>
+</nav>
+<section id="panel-gnfj" class="intro">
+<h2>Job search for sovereign folk</h2>
+<p>Why gnfj.? Because I Got No Freaking Job. I'm frustrated and genuinely concerned, and I
+  thought I could do better than poking ad hoc at the cacophony that is today's tech job
+  market.</p>
+<h3>Goals</h3>
+<ul class="aims">
+  <li><strong>Just gimme a filter!</strong> I like filters. I don't like cute plain boxes where
+    you type a few words and hope whoever built the backend can divine what you're after. What
+    I care about is technologies, location and seniority, so those are the most visible parts
+    of the interface. Filters always trade power against ease of use, so the filter is only the
+    top of the funnel; other tools sit further down.</li>
+  <li><strong>Coverage.</strong> A few dozen sources, queried twice a day. Every job is scored
+    against my profile: my resume, skills, achievements and what I want.</li>
+  <li><strong>A score without LLMs.</strong> The score (call it match, fit or rank), a
+    percentage, comes from purpose-built algorithms: search and ranking techniques that matured
+    in the early 2000s, plus more modern improvements and machine learning. No LLMs at runtime,
+    on purpose: cost, trust, explainability, speed and resource use. This is the top of the
+    funnel, so it favors recall within precise boundaries. The aim: look over most of the
+    interesting jobs, every day, quickly.</li>
+  <li><strong>LLMs where they help.</strong> Further down the funnel I <em>do</em> use LLMs: to
+    research interesting posts, write cover letters and tailored resumes, and (in progress!)
+    trace where a post came from: the actual hiring company and any intermediaries. These are
+    skills that work in most modern AI assistants, and that is what I do: Use my own LLM resources, 
+    and then communicate the results to the app (by simply uploading files) for record-keeping. The process:
+    <ol>
+      <li>Spot an interesting post.</li>
+      <li>Research it.</li>
+      <li>Draft a cover letter and resume.</li>
+      <li>Iterate, editing heavily, until the application is right.</li>
+      <li>Apply at the original posting, and record it (next point).</li>
+    </ol></li>
+  <li><strong>Keep a record.</strong> Where I applied, the posting as it was, what I sent, the
+    earlier drafts of it (honed over several rounds toward "perfection"), and the notes from my
+    research.</li>
+  <li>Unlike many (most)? jobs sites out there, this isn't a commercial site. 
+    <strong>This site is just for job searchers.</strong>
+    No enshittification, no upsells. This site will never gaslight you, sell or share your info, 
+    track you, or treat you as a source of income. Your interests come first.</li>
+</ul>
+</section>
+<section id="panel-ranking" hidden>
+<h2>How jobs are ranked</h2>
+<p>Each job gets a fit score from 0 to 100, worked out by fixed rules from what the listing
+says. No AI is involved: the same listing always gets the same score, and every pro and con
+shown on a job is something found in its text.</p>
+
+<h3>The order of the list</h3>
+<p>Highest score first; jobs with equal scores are listed most recently found first. Every job
+gets a score: <strong>Fetch</strong> scores the new ones once it has them, and <strong>Score
+new</strong> (on the Admin tab) scores any still without one.</p>
+
+<h3>How the score adds up</h3>
+<p>Every job starts at <strong>30</strong>. Then:</p>
+<table class="rules">
+  <tr><th>Location</th><td>
+    One of your top-choice places: <strong>+10</strong>, or <strong>+5</strong> when the
+    listing doesn't say which (no state, and more than one place has the name). One of your
+    other places or places you'd relocate to, or remote work open to the US (or worldwide, or
+    not limited anywhere): no change. A place counts when the listing names it and is there
+    (not a town of the same name elsewhere), or is within 15 miles of one of yours.
+    Remote only from somewhere else, or a place not on your list: the job is marked
+    <em>bad location</em>, whatever its score. No place stated: no change.</td></tr>
+  <tr><th>Kind of role</th><td>
+    From the title, the first that fits: language work (translation, interpreting,
+    linguistics, localization) <strong>+25</strong>; software engineering <strong>+25</strong> (not sales, pre-sales or
+    support engineer titles);
+    technical product <strong>+20</strong>; data, search or research <strong>+20</strong>;
+    writing or editing <strong>+15</strong>. None of these: a con.</td></tr>
+  <tr><th>Your skills</th><td>
+    <strong>+4</strong> for each of your skills mentioned, up to <strong>+30</strong>. A
+    software engineering job that mentions none of them gets a con.</td></tr>
+  <tr><th>Technology you don't list</th><td>
+    <strong>−3</strong> for each common technology the job names that isn't among your
+    skills, up to <strong>−24</strong>, with a con naming them.</td></tr>
+  <tr><th>What you avoid</th><td>
+    Terms on your Avoid list (Preferences): <strong>−20</strong> if the title has one;
+    <strong>−5</strong> for each in the text, up to <strong>−15</strong>. An avoided term
+    never counts as one of your skills.</td></tr>
+  <tr><th>Subject area</th><td>
+    <strong>+5</strong> for each area such as geopolitics, foreign policy, international
+    relations, national security, journalism, humanitarian work or elections, up to
+    <strong>+15</strong>.</td></tr>
+  <tr><th>Languages</th><td>
+    For each language the job needs (named in the title, or asked for as fluent, native,
+    bilingual and so on): one you speak fluently <strong>+15</strong>; one you speak less
+    well <strong>−15</strong>, with a con saying so; one you don't speak <strong>−20</strong>,
+    or <strong>−40</strong> if it's in the title. English is assumed.</td></tr>
+  <tr><th>Contract or part-time</th><td><strong>+5</strong></td></tr>
+  <tr><th>Security clearance required</th><td><strong>−40</strong></td></tr>
+</table>
+<p>The total is kept between 0 and 100. Experience level doesn't count: the Level filter
+(and your default filters) picks the levels you see.</p>
+<p>Jobs that require a security clearance are also left out of the list unless you include
+them (Preferences, Opt-In).</p>
+
+<h3>Verdicts</h3>
+<p><span class="strong">strong</span> 75 and up · <span class="maybe">maybe</span> 55–74 ·
+<span class="weak">weak</span> 35–54 · <span class="no">no</span> below 35 ·
+<span class="bad-location">bad location</span> whatever the score, when the place rules it
+out. The line under a job's title is its top two pros, or for weak, no and bad-location
+jobs its top two cons.</p>
+
+<h3>Not part of the score</h3>
+<p>Work mode (remote, hybrid, onsite), whether a job is near home, and pay are worked out
+too, but only for showing and filtering; they don't change the score.</p>
+</section>
+<section id="panel-license" class="license" hidden>
+<h2>MIT License</h2>
+<p>Copyright © 2026 Carlton Schuyler</p>
+  <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software without restriction, including
+  without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+  following conditions:</p>
+  <p>The above copyright notice and this permission notice shall be included in all copies or substantial
+  portions of the Software.</p>
+  <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+  LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+  EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+  IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+  THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+<h3>Data</h3>
+<p>The places a guest's Lookup suggests come from <a href="https://www.geonames.org/">GeoNames</a>,
+  used under the <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution
+  4.0 License</a>.</p>
+</section>
+</article>
+<script type="module" src="{{ script('subtabs.js') }}"></script>
+{% endblock %}
+
+{% block body_class %} class="with-footer"{% endblock %}
+{% block footer %}
+<footer class="page-footer">
+  <span></span>
+  <span>Copyright © 2026 Carlton Schuyler</span>
+  <span>Version {{ version }}</span>
+</footer>
+{% endblock %}

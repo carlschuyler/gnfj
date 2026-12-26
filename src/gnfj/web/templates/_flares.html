@@ -1,0 +1,9 @@
+{# A red flare for each source failing in fetch rounds (db.source_failures): since when, how
+   many rounds, the newest error. Dismiss hides it till the source fails again after succeeding #}
+{% for f in failures %}
+<div class="flare" role="alert">
+  <span class="grow"><strong>{{ f.source }}</strong> has failed {{ f.rounds }} fetch {{ "round" if f.rounds == 1 else "rounds" }} in a row, since {{ f.since.strftime("%Y-%m-%d %H:%M") }} UTC: {{ f.error }}</span>
+  <button type="button" hx-post="/flares/dismiss" hx-vals='{{ {"source": f.source} | tojson }}'
+    hx-target="#flares">Dismiss</button>
+</div>
+{% endfor %}

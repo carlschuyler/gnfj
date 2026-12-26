@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Review — gnfj.{% endblock %}
+{% block content %}
+<section class="sources-page">
+<h2>Review</h2>
+<p class="muted">A sample of jobs, spread over sources, their searches and fetch days, and
+scores. Open one to say what its verdict should be. When the scoring rules or your Profile
+change, every job here is scored again and shows as pending.
+</p>
+{% if sample %}<p class="muted small">Sample {{ sample.id }}, drawn {{ sample.created_at[:10] }}{% if sample.continues %} (carrying on sample {{ sample.continues }}'s jobs){% endif %}; rules version {{ sample.rules_version }}.</p>
+{% include "_review_list.html" %}
+{% else %}<p>No sample yet.</p>{% endif %}
+</section>
+<aside id="drawer" aria-hidden="true" aria-label="Job">
+  <div class="grip" title="Drag to resize" role="separator" aria-orientation="vertical"></div>
+  <div class="scroll">
+    <button type="button" class="close" title="Close (Esc)" aria-label="Close">×</button>
+    <div id="drawer-body"></div>
+  </div>
+</aside>
+<script type="module" src="{{ script('drawer.js') }}"></script>
+<script type="module" src="{{ script('review.js') }}"></script>
+{% endblock %}

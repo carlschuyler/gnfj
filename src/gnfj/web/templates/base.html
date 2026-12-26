@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}gnfj.{% endblock %}</title>
+  {# ?v=: raise it when the icons change, or browsers keep showing the ones they cached #}
+  <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/ui/static/favicon-32.png?v=2" type="image/png" sizes="32x32">
+  {# The home-screen icon, when the site is added to an iPhone's Home Screen #}
+  <link rel="apple-touch-icon" href="/ui/static/apple-touch-icon.png?v=2">
+  {# htmx, from this site (ui/build.mjs: the version package.json pins) #}
+  <script src="{{ script('htmx.js') }}"></script>
+  <style>
+    /* Paper and ink, one vermilion accent. --hover: a row or control under the pointer;
+       --shown: the job list's row whose job is open in the panel, darker;
+       --nav: the sticky top bar, translucent over what scrolls under it. */
+    :root { --fg:#111113; --muted:#5f5f68; --line:#d6d2c8; --bg:#ece9e1; --accent:#b8400d;
+            --hover:#e0dcd2; --shown:#d3cdc0; --nav:rgb(214 209 197 / .92); --title:#1d4f91;
+            --title-hover:#2f74d0; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fg:#e4e4e7; --muted:#83838c; --line:#232327; --bg:#0b0b0c; --accent:#ec6a35;
+              --hover:#151517; --shown:#24242a; --nav:rgb(24 24 27 / .92); --title:#7aa7e6;
+              --title-hover:#a9c9f5; }
+    }
+    body { font: 14px/1.45 system-ui, sans-serif; color:var(--fg); background:var(--bg);
+           max-width: 1100px; margin: 0 auto; padding: 1rem; }
+    a { color: var(--accent); text-decoration: none; }
+    body > nav { display:flex; gap:1rem; align-items:center; border-bottom:1px solid var(--line);
+          padding-bottom:.5rem; margin-bottom:1rem; flex-wrap:wrap; }
+    body > nav .grow { flex:1; }
+    table { width:100%; border-collapse: collapse; }
+    th, td { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--line);
+             vertical-align: top; }
+    td.num { text-align:right; font-variant-numeric: tabular-nums; width:3rem; }
+    /* Save over Not interested, floating over the score cell's left; the cell is tall
+       enough for both rows */
+    td.score-cell { position:relative; height:2.5rem; }
+    td.score-cell .hide { position:absolute; bottom:.2rem; left:.1rem; padding:0; border:0;
+      background:none; line-height:0; visibility:hidden; }
+    td.score-cell .hide img { width:18px; height:18px; }
+    td.score-cell .hide.unwant { color:var(--muted); background:var(--bg); }
+    td.score-cell .hide.unwant:hover { color:var(--fg); }
+    td.score-cell:hover .hide, td.score-cell .hide:focus-visible { visibility:visible; }
+    /* Save: shown while hovered, and always once saved */
+    td.score-cell .save { position:absolute; top:.2rem; left:.15rem; padding:0; border:0;
+      background:none; line-height:0; color:var(--muted); visibility:hidden; }
+    td.score-cell .save.saved { color:var(--fg); visibility:visible; }
+    /* "Saved", for a moment after the save icon's click */
+    .save-flash { margin-left:.3rem; padding:0 .35rem; border-radius:4px; font-size:12px;
+      white-space:nowrap; color:var(--bg); background:var(--fg); pointer-events:none;
+      animation:save-flash 1.6s ease forwards; }
+    td.score-cell .save-flash { position:absolute; top:.15rem; left:1.3rem; z-index:2; margin:0; }
+    @keyframes save-flash { 0%, 60% { opacity:1; } 100% { opacity:0; visibility:hidden; } }
+    td.score-cell:hover .save, td.score-cell .save:focus-visible { visibility:visible; }
+    /* Company cell: Only this / Hide float over its top right while it's hovered */
+    td.company-cell { position:relative; }
+    td.company-cell .cell-tools { position:absolute; top:.2rem; right:.2rem; display:inline-flex;
+      gap:2px; padding:1px; border-radius:6px; background:var(--bg); visibility:hidden; }
+    td.company-cell:hover .cell-tools { visibility:visible; }
+    td.company-cell .cell-tools button { padding:1px 3px; border:0; background:none; line-height:0;
+      color:var(--muted); }
+    td.company-cell .cell-tools button:hover { color:var(--fg); background:var(--line); }
+    td.company-cell .cell-tools img { width:14px; height:14px; }
+    #status form { display:inline; }
+    .my-sources { display:flex; flex-direction:column; gap:.3rem; margin:1rem 0; }
+    .my-sources > label { padding-left:calc(.9em + .3rem); }
+    .my-sources [hidden] { display:none !important; }
+    .my-sources-tools { display:flex; align-items:center; gap:6px; }
+    .my-sources-tools .tabs { margin-bottom:0; }
+    .my-sources-tools .icon { padding:.2rem .3rem; line-height:0; }
+    .my-sources label.sub { display:block; padding:.1rem 0 .1rem 2.6rem; }
+    /* The job's flags in its panel: toggles, darker when on */
+    .job-flags { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+    .job-flags .flag { display:inline-flex; align-items:center; gap:.4rem; }
+    .job-flags .flag img { width:18px; height:18px; }
+    .job-flags .flag.on { color:var(--bg); background:var(--fg); }
+    .muted { color: var(--muted); }
+    .strong { color:#1a7f37; } .maybe { color:#9a6700; } .weak, .no { color: var(--muted); }
+    .bad-location { color:#cf222e; } .small { font-size: .75em; } .nowrap { white-space: nowrap; }
+    .mode { font-size: .75em; padding: 0 .4em; border-radius: .6em; border: 1px solid currentColor; }
+    tr.pager td { text-align:center; padding:.8rem 0; border-bottom:0; }
+    tr.pager button { margin:0 .6rem; }
+    /* The job list: fixed column widths (resizable by dragging a header's right edge); Role's
+       title line and Location don't wrap but end in "…" when their column is too narrow */
+    /* The filter box and, at the right of the same line, Show Columns */
+    .list-bar { display:flex; align-items:flex-start; gap:1rem; margin-bottom:1rem; }
+    .list-bar form.filters { margin-bottom:0; }
+    .table-tools { margin-left:auto; }
+    .table-tools details.columns .menu { right:0; }
+    .table-wrap { overflow-x:auto; }
+    table.jobs { table-layout:fixed; }
+    table.jobs th { position:relative; }
+    table.jobs td { overflow:hidden; overflow-wrap:anywhere; }
+    table.jobs .loc { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    /* Only the title is cut ("…"); the ↗ to the original posting always shows after it */
+    table.jobs .role { display:flex; align-items:baseline; gap:.3rem; min-width:0; }
+    table.jobs .role > a:first-child { min-width:0; white-space:nowrap; overflow:hidden;
+      text-overflow:ellipsis; }
+    table.jobs .role > .pop { flex:none; }
+    /* A set filter's ×, inside its box at the right (left of a select's arrow) */
+    .filter-ctl { position:relative; display:inline-flex; align-items:center; }
+    .filter-ctl > select { padding-right:2.4rem; }
+    .filter-ctl > details > summary { padding-right:1.7rem; }
+    .filter-ctl .filter-x { position:absolute; right:.35rem; z-index:2; padding:0 .2rem; border:0;
+      background:var(--bg); color:var(--muted); font-size:1.1rem; line-height:1; }
+    .filter-ctl > select + .filter-x { right:1.3rem; }
+    .filter-ctl > details + .filter-x { top:.35rem; }
+    /* Score's range: two selects, its × after them */
+    .score-range { display:inline-flex; gap:.4rem; }
+    .filter-ctl > .score-range + .filter-x { position:static; margin-left:.2rem; }
+    .filter-ctl .filter-x:hover { color:var(--fg); }
+    /* In the filter box, anything set (so it can be cleared) is blue */
+    .filter-ctl.set > select, .filter-ctl.set > details > summary,
+    .filter-ctl.set > .score-range > select { color:var(--accent);
+      border-color:var(--accent); }
+    .filter-ctl.set .filter-x, .clearable.set .clear-x { color:var(--accent); }
+    form.filters .search-field .clearable.set input { color:var(--accent); }
+    form.filters .search-field:has(.clearable.set) { outline:1px solid var(--accent);
+      border-radius:6px; }
+    .filter-ctl .filter-x[hidden] { display:none; }
+    .clearable { position:relative; display:inline-flex; align-items:center; }
+    .clearable input { padding-right:1.6rem; }
+    .clearable .clear-x { position:absolute; right:.25rem; padding:0 .25rem; border:0;
+      background:none; color:var(--muted); line-height:1; font-size:1.1rem; }
+    .clearable .clear-x:hover { color:var(--fg); }
+    .clearable .clear-x[hidden] { display:none; }
+    .clearable .search-glass { position:absolute; left:8px; color:var(--muted); opacity:.6;
+      pointer-events:none; }
+    .clearable input[type=search] { padding-left:1.7rem; }
+    input[type=search]::-webkit-search-cancel-button { display:none; }
+    .col-grip { position:absolute; top:0; right:-3px; width:6px; height:100%; z-index:1;
+      cursor:col-resize; touch-action:none; }
+    .col-grip:hover, .col-grip.dragging { background:var(--accent); }
+    .mode.remote { color:#1a7f37; } .mode.hybrid { color:#9a6700; } .mode.onsite { color:#0969da; }
+    /* Search and a filter icon in one box; the icon opens the other filters, labelled,
+       below it over the page. Opened, the box grows wider; both directions animate. */
+    form.filters { position:relative; display:flex; gap:8px; align-items:center; width:340px;
+      max-width:100%; margin-bottom:1rem; padding:3px; box-sizing:border-box;
+      border:1px solid var(--line); border-radius:8px; background:var(--bg);
+      transition:width .2s ease, border-radius .2s ease, box-shadow .2s ease; }
+    form.filters.open { width:min(640px, 100%); z-index:16; border-radius:8px 8px 0 0;
+      border-bottom-color:transparent; box-shadow:0 6px 20px rgb(0 0 0 / .18); }
+    form.filters .search-field { flex:1; display:flex; min-width:0; }
+    form.filters .search-field .clearable { flex:1; }
+    form.filters .search-field input { flex:1; width:100%; border:0; background:transparent; }
+    form.filters .search-field:focus-within { outline:2px solid var(--accent); outline-offset:1px;
+      border-radius:6px; }
+    .filter-toggle { display:inline-flex; align-items:center; padding:4px 8px; color:var(--muted); }
+    .filter-toggle[aria-expanded="true"] { background:var(--line); }
+    .filter-toggle.set { color:var(--accent); border-color:var(--accent); }
+    /* Sortable headers: the arrow shows the column the list is sorted by */
+    table.jobs th button.sort, .review-rows th button.sort { all:unset; cursor:pointer; font-weight:600; }
+    table.jobs th button.sort:focus-visible, .review-rows th button.sort:focus-visible { outline:2px solid var(--accent); }
+    table.jobs th[aria-sort="ascending"] button.sort::after,
+    .review-rows th[aria-sort="ascending"] button.sort::after { content:" ▲"; font-size:.7em; }
+    table.jobs th[aria-sort="descending"] button.sort::after,
+    .review-rows th[aria-sort="descending"] button.sort::after { content:" ▼"; font-size:.7em; }
+    .clear-filters { padding:4px 8px; white-space:nowrap; color:var(--accent); }
+    .clear-filters:disabled { color:var(--muted); }
+    .saved-boxes { display:flex; gap:1.2rem; }
+    .level-boxes { flex-wrap:wrap; gap:.3rem 1rem; }
+    .filter-panel { position:absolute; top:100%; left:-1px; right:-1px; z-index:15; display:grid;
+      grid-template-columns:auto 1fr; gap:8px 12px; align-items:center; padding:10px 12px;
+      background:var(--bg); border:1px solid var(--line); border-top:0; border-radius:0 0 8px 8px;
+      box-shadow:0 10px 20px rgb(0 0 0 / .18);
+      transform-origin:top; transform:scaleY(.6); opacity:0; visibility:hidden;
+      transition:transform .2s ease, opacity .2s ease, visibility 0s linear .2s; }
+    form.filters.open .filter-panel { transform:none; opacity:1; visibility:visible;
+      transition:transform .2s ease, opacity .2s ease, visibility 0s; }
+    .filter-panel .field { display:contents; }
+    /* a field's third item (Location's Include unspecified): under its control, not a cell
+       of its own that would shift every field after it */
+    .filter-panel .unspecified { grid-column:2; }
+    .field-label { color:var(--muted); font-size:13px; }
+    .filter-panel .filter-ctl, .filter-panel select, .filter-panel details.multi { width:100%; }
+    .filter-panel details.multi > summary { text-align:left; }
+    @media (prefers-reduced-motion: reduce) {
+      form.filters, .filter-panel, form.filters.open .filter-panel { transition:none; } }
+    details.multi { position:relative; }
+    details.multi > summary { cursor:pointer; padding:.3rem .5rem; border:1px solid var(--line);
+      border-radius:6px; list-style:none; background:var(--bg); }
+    details.multi .menu { position:absolute; z-index:10; background:var(--bg);
+      border:1px solid var(--line); border-radius:6px; padding:.4rem .6rem; display:flex; flex-direction:column; gap:.2rem;
+      min-width:12rem; max-height:60vh; overflow:auto; }
+    details.multi hr { width:100%; border:0; border-top:1px solid var(--line); margin:.2rem 0; }
+    details.multi .tools { display:flex; gap:4px; margin-bottom:.3rem; }
+    details.multi .tools .icon { padding:.2rem .3rem; line-height:0; }
+    details.multi details.group > summary, .my-sources details.group > summary {
+      display:flex; align-items:center; gap:.3rem;
+      cursor:pointer; list-style:none; }
+    details.multi details.group > summary::-webkit-details-marker,
+    .my-sources details.group > summary::-webkit-details-marker,
+    .sources-page details.src > summary::-webkit-details-marker { display:none; }
+    .license p { color:var(--muted); font-size:13px; }
+    .about .intro p { font-size:1.1rem; }
+    .about .hook { display:block; margin:.2rem 0 .6rem; font-size:1.15rem; font-weight:500;
+      letter-spacing:-.01em; line-height:1.25; }
+    /* About's list of aims: compact, each marked by a short accent bar, not a default bullet */
+    .about ul.aims { list-style:none; margin:.4rem 0 1rem; padding:0; font-size:1.05rem; }
+    .about ul.aims li { position:relative; padding:.3rem 0 .3rem 1.4rem; line-height:1.45; }
+    .about ul.aims li::before { content:""; position:absolute; left:0; top:.95em; width:.7rem;
+      height:2px; border-radius:2px; background:var(--accent); }
+    /* Subtabs */
+    .tabs { display:inline-flex; flex-wrap:wrap; gap:2px; padding:2px; margin-bottom:8px;
+      border:1px solid var(--line); border-radius:8px; }
+    .tabs a { padding:3px 12px; border-radius:6px; color:var(--fg); text-decoration:none; }
+    .tabs a:hover { background:var(--line); }
+    .tabs a[aria-current] { background:var(--fg); color:var(--bg); }
+    /* Expand/collapse: a chevron at the far left of the row, pointing right when
+       closed and down when open. Rows without one keep its gutter, so everything lines up. */
+    details.multi details.group > summary::before, .sources-page details.src > summary::before,
+    .my-sources details.group > summary::before {
+      content:""; flex:none; display:inline-block; width:.4em; height:.4em; margin:0 .4em .1em .1em;
+      border-right:2px solid var(--muted); border-bottom:2px solid var(--muted);
+      transform:rotate(-45deg); transition:transform .15s; justify-self:center; }
+    details.multi details.group[open] > summary::before,
+    .my-sources details.group[open] > summary::before,
+    .sources-page details.src[open] > summary::before { transform:rotate(45deg); }
+    details.multi .menu > label { padding-left:calc(.9em + .3rem); }
+    .sources-page .src-row { display:grid; grid-template-columns:1.2em minmax(10rem, 1fr) 5rem 8rem;
+      align-items:center; gap:.5rem; padding:.3rem 0; border-bottom:1px solid var(--line); }
+    .sources-page .src-row.head { font-weight:600; }
+    .sources-page details.src > summary { cursor:pointer; list-style:none; }
+    .sources-page .src-row .num { text-align:right; }
+    .sources-page .companies { margin:.3rem 0 .6rem calc(1.2em + .5rem); }
+    details.multi label.sub { display:block; padding:.1rem 0 .1rem 2.6rem; }
+    /* Only this / Hide at the right of each source row, while it's hovered */
+    details.sources .menu > label, details.sources label.sub {
+      display:flex; align-items:center; gap:.3rem; }
+    /* Show: Only this at the right of each row, while it's hovered */
+    details.include .menu > label { display:flex; align-items:center; gap:.3rem;
+      padding-left:0; white-space:nowrap; }
+    details.multi .row-tools { margin-left:auto; padding-left:1rem; display:inline-flex; gap:2px;
+      visibility:hidden; }
+    details.multi label:hover > .row-tools, details.multi summary:hover > .row-tools,
+    details.multi .row-tools:focus-within { visibility:visible; }
+    details.multi .row-tools button { padding:1px 3px; border:0; background:none; line-height:0;
+      color:var(--muted); }
+    details.multi .row-tools button:hover { color:var(--fg); background:var(--line); }
+    details.multi .row-tools img { width:14px; height:14px; }
+    details.companies .menu { min-width:18rem; }
+    details.companies .tools .find { flex:1; min-width:0; }
+    details.companies label { display:flex; gap:.3rem; align-items:center; }
+    details.companies label .name { flex:1; }
+    /* Rows styled display:flex would otherwise ignore hidden (Selected / Not selected, Find) */
+    details.multi [hidden] { display:none !important; }
+    details.multi label.range input { width:7rem; }
+    #drawer { position:fixed; top:0; right:0; bottom:0; width:min(48rem, 92vw); z-index:20;
+      display:flex; box-sizing:border-box; background:var(--bg);
+      border-left:1px solid var(--line); box-shadow:-8px 0 24px rgba(0,0,0,.18);
+      transform:translateX(100%); visibility:hidden;
+      transition:transform .25s ease, visibility 0s linear .25s; }
+    #drawer.open { transform:none; visibility:visible; transition:transform .25s ease; }
+    /* The job's save toggle, left on the panel's top line (the close button is right) */
+    .job-top { min-height:1.6rem; }
+    .job-top .save { padding:.2rem; border:0; background:none; line-height:0; color:var(--muted); }
+    .job-top .save:hover { color:var(--fg); background:var(--line); }
+    .job-top .save.saved { color:var(--fg); }
+    #drawer .close { float:right; font-size:1.2rem; line-height:1; padding:.2rem .5rem; }
+    #drawer .scroll { flex:1; overflow:auto; padding:1rem 1.5rem; }
+    #drawer .grip { flex:none; width:6px; margin-left:-3px; cursor:ew-resize; touch-action:none; }
+    #drawer .grip:hover, #drawer.resizing .grip { background:var(--accent); }
+    #drawer.resizing { user-select:none; }
+    details.multi .show-bar { display:flex; gap:4px; margin-bottom:.3rem; }
+    details.multi .show-bar[hidden] { display:none; }
+    details.multi .show-bar button { padding:2px 8px; font-size:.75em; }
+    details.multi .show-bar button[aria-pressed="true"] { background:var(--fg); color:var(--bg); }
+    input, select, textarea, button { font: inherit; color: inherit; background: var(--bg);
+             border:1px solid var(--line); border-radius:6px; padding:.3rem .5rem; }
+    button { cursor:pointer; }
+    button:disabled { cursor:default; opacity:.5; }
+    textarea { width:100%; box-sizing:border-box; }
+    pre.desc { white-space: pre-wrap; font: inherit; }
+    /* Key terms in a job's description: yellow, translucent so it suits both themes; hovering
+       one says its kind */
+    .copy-desc { padding:.2rem; border:0; background:none; line-height:0; color:var(--muted);
+      vertical-align:middle; }
+    .copy-desc:hover { color:var(--fg); background:var(--line); }
+    mark[class^="kt-"] { color:inherit; background:rgb(255 214 0 / .45); border-radius:3px;
+      padding:0 2px; }
+    .error { color:#cf222e; }
+    /* A source failing in fetch rounds (_flares.html), till dismissed */
+    .flare { display:flex; gap:.75rem; align-items:baseline; color:#fff; background:#cf222e;
+      border-radius:4px; padding:.4rem .75rem; margin-bottom:.5rem; }
+    .flare .grow { flex:1; }
+    .flare button { color:#cf222e; background:#fff; border:0; border-radius:3px; }
+    body > nav a[aria-current="page"] { font-weight:600; text-decoration:underline; }
+    .about { max-width:46rem; }
+    details.account.current > summary { background:var(--fg); color:var(--bg); }
+    details.account .menu { right:0; min-width:10rem; }
+    details.account .menu a[aria-current] { font-weight:600; }
+    details.account .menu form { margin:0; }
+    details.account .menu button { width:100%; text-align:left; border:0; padding:.2rem 0; }
+    details.feedback-send .menu { right:0; width:22rem; }
+    .feedback-form .feedback-tools { display:flex; justify-content:flex-end; align-items:center;
+      gap:.6rem; margin-top:.4rem; }
+    .feedback-search { display:flex; gap:.5rem; margin-bottom:1rem; max-width:32rem; }
+    .feedback-search input { flex:1; }
+    .feedback-item { border-bottom:1px solid var(--line); padding:.5rem 0; }
+    .resume-upload { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin-bottom:1rem; }
+    .resume-item { display:flex; flex-wrap:wrap; gap:.4rem 1rem; align-items:baseline;
+      border-bottom:1px solid var(--line); padding:.5rem 0; }
+    .resume-item .what { flex:1; min-width:14rem; }
+    .resume-item form { display:inline-flex; gap:.4rem; align-items:center; margin:0; }
+    label.button, a.button { display:inline-block; padding:1px 6px; border:1px solid var(--line);
+      border-radius:4px; cursor:pointer; color:inherit; text-decoration:none; }
+    label.button:hover, a.button:hover { background:var(--line); }
+    .subtabs .tab-group { color:var(--muted); font-size:11px; text-transform:uppercase;
+      letter-spacing:.04em; margin:0 .3rem 0 .8rem; align-self:center; }
+    .subtabs .tab-group:first-child { margin-left:0; }
+    .sent-mark { padding:0 .4rem; border-radius:4px; background:var(--line); margin-left:.4rem; }
+    .sent-dialog { border:1px solid var(--line); border-radius:10px; padding:1rem 1.2rem;
+      background:var(--bg); color:var(--fg); min-width:20rem; overflow:visible; }
+    .sent-error { margin:.4rem 0 0; }
+    .sent-dialog::backdrop { background:rgb(0 0 0 / .35); }
+    .sent-dialog h3 { margin:0 0 .3rem; }
+    .sent-dialog .dialog-buttons { display:flex; justify-content:flex-end; gap:.5rem; margin-top:1rem; }
+    .sent-dialog .primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .date-field { position:relative; display:flex; gap:.3rem; margin-top:.2rem; }
+    .date-field input { flex:1; }
+    /* the calendar is the icon's (one calendar, not the browser's too) */
+    .date-field input::-webkit-calendar-picker-indicator { display:none; }
+    .cal-toggle { display:flex; align-items:center; padding:.2rem .45rem; }
+    .calendar { position:absolute; top:calc(100% + 4px); left:0; z-index:5; user-select:none;
+      background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:.5rem;
+      box-shadow:0 8px 18px rgb(0 0 0 / .18); }
+    .cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:.3rem; }
+    .cal-head .cal-month { font-weight:600; }
+    .cal-head button { border:0; background:none; font-size:1.2rem; padding:0 .5rem; cursor:pointer; color:var(--fg); }
+    .cal-head button:disabled { color:var(--line); cursor:default; }
+    .cal-grid { display:grid; grid-template-columns:repeat(7, 2.2rem); gap:2px; }
+    .cal-grid .dow { text-align:center; font-size:11px; color:var(--muted); padding-bottom:.2rem; }
+    .cal-grid button { height:2rem; border:0; border-radius:6px; background:none; color:var(--fg);
+      cursor:pointer; font:inherit; }
+    .cal-grid button:hover:not(:disabled) { background:var(--line); }
+    .cal-grid button:disabled { color:var(--muted); opacity:.4; cursor:default; }
+    .cal-grid button.today { outline:1px solid var(--accent); }
+    .cal-grid button[aria-pressed="true"] { background:var(--accent); color:#fff; }
+    .app-files { margin:.3rem 0 0; padding-left:1.2rem; }
+    /* My Jobs' Save an application: a + button, the form under it when open */
+    .add-application { margin:.6rem 0; }
+    .add-application > summary.add-button { list-style:none; display:inline-flex; align-items:center;
+      justify-content:center; width:1.9rem; height:1.9rem; border:1px solid var(--line);
+      border-radius:6px; font-size:1.3rem; line-height:1; cursor:pointer; user-select:none; }
+    .add-application > summary.add-button::-webkit-details-marker { display:none; }
+    .add-application > summary.add-button:hover { background:var(--line); }
+    .add-application[open] > summary.add-button { color:var(--accent); border-color:var(--accent); }
+    /* My Jobs' Application sent: each one line (its summary) until opened */
+    .entry-sent > summary { cursor:pointer; padding:.35rem 0; border-bottom:1px solid var(--line); }
+    .entry-sent[open] > summary { border-bottom:0; }
+    .entry-sent > .resume-item { padding-left:1.1rem; }
+    /* My Jobs: an entry with no files or notes, one line until its Edit icon opens it */
+    .entry-compact > summary { list-style:none; display:flex; align-items:baseline; gap:.5rem;
+      padding:.35rem 0; border-bottom:1px solid var(--line); pointer-events:none; }
+    .entry-compact > summary::-webkit-details-marker { display:none; }
+    .entry-compact > summary a, .entry-compact > summary .edit-icon,
+      .entry-compact > summary .delete-icon { pointer-events:auto; }
+    .entry-compact .edit-icon, .entry-compact .delete-icon { cursor:pointer; color:var(--muted);
+      line-height:0; border:0; background:none; padding:0; }
+    .entry-compact .edit-icon:hover { color:var(--accent); }
+    .entry-compact .delete-icon:hover { color:#c0392b; }
+    .entry-compact[open] > summary { display:none; }
+    /* My Jobs: an entry's job in brief, under its job line (a compact entry's: under its one) */
+    .job-brief { margin:.2rem 0 .3rem; }
+    .sort-links { display:flex; flex-wrap:wrap; gap:.3rem .9rem; align-items:baseline; }
+    .entry-compact > summary { flex-wrap:wrap; }
+    .entry-compact > summary > .job-brief { flex-basis:100%; margin:0; }
+    .upload { position:relative; display:flex; align-items:center; gap:.4rem; border-radius:6px; }
+    .upload.dragging { outline:2px dashed var(--accent); outline-offset:3px; }
+    .app-note { margin-top:.4rem; padding-left:.6rem; border-left:2px solid var(--line); }
+    .app-note form { display:inline; margin-left:.4rem; }
+    .app-note p { margin:.1rem 0 0; white-space:pre-wrap; }
+    .note-add { display:flex; gap:.4rem; align-items:flex-start; margin-top:.4rem; }
+    .note-add textarea { flex:1; }
+    button.link { border:0; background:none; padding:0; color:var(--muted); text-decoration:underline;
+      cursor:pointer; }
+    .feedback-item p { margin:.3rem 0 0; white-space:pre-wrap; }
+    .auth { max-width:22rem; margin:3rem auto; }
+    .auth label { display:block; margin:.8rem 0; }
+    .auth input, .auth select, .auth textarea { display:block; width:100%; box-sizing:border-box; margin-top:.2rem; }
+    /* The sign-in password box, its eye at the right inside it (login.ts) */
+    .password-field { position:relative; display:block; margin-top:.2rem; }
+    .auth .password-field input { margin-top:0; padding-right:2.4rem; }
+    .password-field .reveal { position:absolute; right:.3rem; top:50%; transform:translateY(-50%);
+      display:flex; padding:.25rem; border:0; background:none; color:var(--muted); cursor:pointer; }
+    .password-field .reveal[hidden] { display:none; }
+    .password-field .reveal:hover, .password-field .reveal:focus-visible { color:var(--fg); }
+    .password-field .reveal .eye-off, .password-field .reveal[aria-pressed=true] .eye { display:none; }
+    .password-field .reveal[aria-pressed=true] .eye-off { display:block; }
+    /* The job's application stages (_stages.html), in no fixed order: ○ to do, ✓ done */
+    .job-stages { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:0 0 .8rem; }
+    .job-stages .stage { display:inline-flex; gap:.4rem; align-items:center; margin:0; }
+    /* Places boxes, one a line, and their Lookup (the guest form's, Preferences') */
+    .guest textarea.places { font:inherit; resize:vertical; }
+    .lookup { display:flex; gap:.6rem; align-items:center; margin:-.4rem 0 .8rem; }
+    /* An information button (a circled i) and the explanation it pops up */
+    button.info { width:1.4rem; height:1.4rem; padding:0; border:1px solid var(--muted);
+      border-radius:50%; background:none; color:var(--muted); font:italic 600 .8rem/1 Georgia, serif;
+      cursor:help; flex:none; }
+    button.info:hover, button.info:focus-visible { color:var(--accent); border-color:var(--accent); }
+    .info-pop { max-width:min(28rem, calc(100vw - 2rem)); padding:.8rem 1rem; border:1px solid var(--line);
+      border-radius:10px; background:var(--bg); color:var(--fg); box-shadow:0 8px 30px rgb(0 0 0 / .2); }
+    .info-pop h4 { margin:0 0 .4rem; }
+    .info-pop p { margin:.4rem 0; }
+    .info-pop::backdrop { background:rgb(0 0 0 / .15); }
+    .auth.guest { max-width:32rem; }
+    .guest .language-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(9rem, 1fr));
+      gap:.1rem .5rem; max-height:14rem; overflow:auto; margin:.4rem 0; }
+    .guest .language-list label { margin:0; }
+    .guest .language-list input { display:inline; width:auto; margin:0 .3rem 0 0; }
+    /* After Start: a spinner while the account is set up */
+    .guest .working { display:flex; gap:.6rem; align-items:flex-start; margin:.8rem 0 0; }
+    .guest .working[hidden] { display:none; }
+    .spinner { flex:none; width:1rem; height:1rem; margin-top:.15rem; border-radius:50%;
+      border:2px solid var(--line); border-top-color:var(--accent);
+      animation:spin .8s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    /* The job list's note while a new guest's jobs are scored */
+    .scoring-note { display:flex; gap:.6rem; align-items:flex-start; margin:0 0 1rem;
+      padding:.6rem .8rem; border:1px solid var(--line); border-radius:10px; background:var(--hover); }
+    .scoring-note.done { border-color:var(--accent); align-items:center; }
+    .scoring-note.done a, .scoring-note .loading-all { margin-left:auto; font-weight:600;
+      white-space:nowrap; }
+    .scoring-note .loading-all { display:none; align-items:center; gap:.4rem; }
+    .scoring-note.loading .show-all { display:none; }
+    .scoring-note.loading .loading-all { display:inline-flex; }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration:2.4s; } }
+    /* The scoring note's chart: jobs by the day found, the scored part filled in */
+    .scoring-body { flex:1; min-width:0; }
+    .scoring-chart { display:block; width:100%; height:2.6rem; margin-top:.4rem; }
+    .scoring-chart .todo, .key.todo { fill:var(--muted); background:var(--muted); opacity:.35; }
+    .chart-axis .scale { white-space:nowrap; }
+    .scoring-chart .done, .key.done { fill:var(--accent); background:var(--accent); }
+    .scoring-chart .older { opacity:.55; }  /* the oldest few, in one bar */
+    .chart-axis { display:flex; justify-content:space-between; gap:.6rem; color:var(--muted);
+      font-size:12px; }
+    /* A fetch round's bar: each stage's share, saved darkest, only fetched palest */
+    .round-bar { display:flex; height:.8rem; margin-top:.5rem; border-radius:3px; overflow:hidden;
+      background:var(--line); }
+    .round-bar .saved, .key.saved { background:var(--accent); }
+    .round-bar .fit, .key.fit { background:var(--accent); opacity:.65; }
+    .round-bar .scored, .key.scored { background:var(--accent); opacity:.35; }
+    .round-bar .fetched, .key.fetched { background:var(--muted); opacity:.35; }
+    .key { display:inline-block; width:.7em; height:.7em; border-radius:2px; vertical-align:-.05em; }
+    /* A guest's account setup: the step, and a bar along all the steps */
+    .guest-setup p { display:flex; gap:.6rem; align-items:flex-start; margin:.8rem 0 .4rem;
+      font-variant-numeric:tabular-nums; }
+    .setup-bar { height:4px; border-radius:2px; background:var(--line); overflow:hidden; }
+    .setup-bar > div { height:100%; background:var(--accent); transition:width .8s ease; }
+    /* About and Admin: the copyright centred at the bottom of the window or page */
+    body.with-footer { min-height:100vh; display:flex; flex-direction:column; margin-bottom:0;
+      box-sizing:border-box; }
+    body.with-footer footer.page-footer { margin-top:auto; }
+    .page-footer > :last-child { text-align:right; }
+    .page-footer { display:grid; grid-template-columns:1fr auto 1fr; gap:12px; padding:12px 0;
+      border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
+    .sources-page { max-width:52rem; }
+    .sources-page hr { border:0; border-top:1px solid var(--line); margin:2rem 0 1rem; }
+    .sources-page ul.sites { margin-top:.3rem; }
+    .prefs { max-width:46rem; }
+    .prefs label.pref { display:block; margin:1rem 0; }
+    .prefs textarea { display:block; margin-top:.3rem; font-family:ui-monospace, monospace; }
+    .about table.rules th { text-align:left; vertical-align:top; white-space:nowrap;
+      padding:.4rem 1rem .4rem 0; }
+    .about table.rules td { padding:.4rem 0; }
+    table.stats { border-collapse:collapse; font-size:.9rem; }
+    table.stats th, table.stats td { text-align:left; vertical-align:top; padding:.3rem .6rem;
+      border-bottom:1px solid #ddd; }
+    table.stats td.num, table.stats th.num { text-align:right; white-space:nowrap; }
+    .review-rows td.mark { text-align:center; font-weight:600; }
+    .review-rows tr.reviewed td.mark, .review-state.reviewed { color:var(--accent); }
+    .review-rows tr.pending td.mark, .review-state.pending { color:var(--muted); }
+    .review-state { font-size:.85rem; font-weight:normal; }
+    #review { border:1px solid var(--muted); border-radius:6px; padding:.2rem .9rem .4rem;
+      margin:.6rem 0 1rem; }
+    #review h3 { margin-top:.6rem; }
+    .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+    .htmx-indicator { display:none; } .htmx-request .htmx-indicator { display:inline; }
+    .htmx-request.htmx-indicator { display:inline; }
+    /* A filter choice that doesn't apply (Location's Relocate without places to relocate to) */
+    .location-boxes label.disabled { color:var(--muted); cursor:not-allowed; }
+    /* While the job list reloads (or the page, from Back to defaults), once that
+       has taken 700 ms, the page dimmed and a pill in the middle saying so; it goes at once
+       when the list comes */
+    .loading-screen { position:fixed; inset:0; z-index:100; display:grid; place-items:center;
+      background:rgb(0 0 0 / .35); visibility:hidden; }
+    body:has(form.filters.htmx-request) .loading-screen,
+    body.page-loading .loading-screen { visibility:visible;
+      transition:visibility 0s .7s; }
+    .loading-pill { display:inline-flex; gap:.5rem; align-items:center; padding:6px 14px;
+      border:1px solid var(--line); border-radius:999px; background:var(--bg); color:var(--muted);
+      font-size:13px; box-shadow:0 4px 14px rgb(0 0 0 / .15); }
+    .loading-pill .spinner { width:.9em; height:.9em; margin:0; }
+
+    /* ---- The look: minimal, with the accent for what matters ---- */
+    body { font-size:14.5px; line-height:1.5; -webkit-font-smoothing:antialiased;
+           padding:0 1.25rem 2rem; max-width:1180px; }
+    h1, h2, h3 { letter-spacing:-.02em; line-height:1.2; }
+    h2 { font-size:1.6rem; font-weight:700; margin:1.4rem 0 .8rem; }
+    h3 { font-size:1.05rem; font-weight:650; }
+    ::selection { background:var(--accent); color:#fff; }
+    a:hover { text-decoration:underline; text-underline-offset:3px; }
+    body > nav { position:sticky; top:0; z-index:12; margin:0 -1.25rem 1.4rem;
+      padding:.7rem 1.25rem; border-bottom:1px solid var(--line); background:var(--nav);
+      -webkit-backdrop-filter:saturate(1.4) blur(12px); backdrop-filter:saturate(1.4) blur(12px);
+      gap:1.4rem; }
+    body > nav > a { color:var(--muted); font-weight:500; }
+    body > nav > a:hover { color:var(--fg); text-decoration:none; }
+    body > nav > a:first-child { color:var(--fg); font-size:1.25rem; letter-spacing:-.04em; }
+    body > nav > a:first-child strong { font-weight:800; }
+    body > nav > a:first-child strong::after { content:"."; color:var(--accent); }
+    body > nav a[aria-current="page"] { color:var(--fg); font-weight:600; text-decoration:none;
+      box-shadow:inset 0 -2px 0 var(--accent); }
+    input, select, textarea, button { border-radius:8px; padding:.35rem .6rem;
+      transition:border-color .15s, background .15s, box-shadow .15s; }
+    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+      outline:none; border-color:var(--accent);
+      box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+    button:hover:not(:disabled) { border-color:var(--muted); }
+    /* A form's own button: ink, turning accent under the pointer (not link or icon ones) */
+    button[type=submit]:not(.link, .icon) { background:var(--fg); color:var(--bg);
+      border-color:var(--fg); font-weight:600; }
+    button[type=submit]:not(.link, .icon):hover:not(:disabled) { background:var(--accent);
+      border-color:var(--accent); color:#fff; }
+    details.account .menu button[type=submit] { background:none; color:inherit; font-weight:400; }
+    details.account .menu button[type=submit]:hover { color:var(--accent); background:none; }
+    /* The job's stages (_stages.html), all three alike, Application sent (a form's) too */
+    .job-stages a.button, .job-stages button.flag { display:inline-block; padding:.3rem .5rem;
+      border:1px solid var(--line); border-radius:6px; background:var(--bg); color:inherit;
+      font-weight:400; }
+    .job-stages a.button:hover, .job-stages button.flag:hover:not(:disabled) {
+      background:var(--line); border-color:var(--line); color:inherit; }
+    .job-stages .flag.on, .job-stages .flag.on:hover:not(:disabled) { color:var(--bg);
+      background:var(--fg); border-color:var(--fg); }
+    /* Download to Jobs Folder: the link and its (i) in one box */
+    .job-stages .folder-stage { padding:.2rem .3rem .2rem .5rem; border:1px solid var(--line);
+      border-radius:6px; background:var(--bg); }
+    .job-stages .folder-stage:hover { background:var(--line); }
+    .job-stages .folder-stage a { color:inherit; }
+    /* Downloaded: a shade between done (ink) and to do (the background) */
+    .job-stages .folder-stage.done { background:color-mix(in srgb, var(--fg) 40%, var(--bg));
+      border-color:color-mix(in srgb, var(--fg) 40%, var(--bg)); }
+    .job-stages .folder-stage.done:hover { background:color-mix(in srgb, var(--fg) 50%, var(--bg)); }
+    /* Saved in My Jobs: the ✓ a toggle, the words a link */
+    .job-stages .saved-stage { display:inline-flex; gap:.35rem; align-items:center;
+      padding:.3rem .5rem; border:1px solid var(--fg); border-radius:6px; }
+    .job-stages .saved-stage .tick { padding:0; border:0; background:none; color:inherit;
+      font:inherit; cursor:pointer; }
+    .job-stages .saved-stage .tick:hover { opacity:.7; }
+    .job-stages .saved-stage a { color:inherit; text-decoration:underline; }
+    th { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em;
+      color:var(--muted); border-bottom-color:var(--line); }
+    table.jobs th button.sort { font-weight:600; }
+    th, td { padding:.55rem .6rem; }
+    tbody tr, table.jobs tr { transition:background .12s; }
+    table.jobs tr:hover td { background:var(--hover); }
+    table.jobs tr.shown td, table.jobs tr.shown:hover td { background:var(--shown); }
+    /* Job titles: blue, a brighter blue under the pointer */
+    table.jobs .role > a:first-child { color:var(--title); font-weight:500; }
+    table.jobs .role > a:first-child:hover { color:var(--title-hover); }
+    table.jobs td.company-cell .cell-tools { background:var(--hover); }
+    .mode { border:0; padding:.05em .55em; font-weight:600; letter-spacing:.01em;
+      background:color-mix(in srgb, currentColor 12%, transparent); }
+    details.multi > summary, form.filters, .tabs { border-radius:10px; }
+    details.multi .menu { border-radius:10px; padding:.5rem .7rem;
+      box-shadow:0 12px 32px rgb(0 0 0 / .12); }
+    details.account.current > summary, .tabs a[aria-current] { background:var(--fg);
+      color:var(--bg); }
+    .tabs a { border-radius:7px; }
+    .tabs a:hover { background:var(--hover); }
+    #drawer { box-shadow:-24px 0 48px rgb(0 0 0 / .14); }
+    .sent-dialog, .calendar { border-radius:14px; }
+    .auth { margin:4rem auto; }
+    .auth h2 { font-size:2rem; }
+    .auth h2::after { content:"."; color:var(--accent); }
+    .auth button[type=submit] { width:100%; padding:.55rem; margin-top:.4rem; }
+    .page-footer { font-size:12px; }
+    .table-tools { display:flex; gap:.5rem; align-items:flex-start; }
+
+    /* Summary view: each job as a few lines (title and score; company and salary; location and
+       freshness; source), not a table row, under a line of the columns to sort by (every one,
+       shown in the table or not). For View: Summary, and View: Auto on a small screen. */
+    {% macro summary_view(t) %}
+    {{ t }} { width:100% !important; }
+    {{ t }} colgroup, {{ t }} .col-grip { display:none; }
+    {{ t }}, {{ t }} thead, {{ t }} tbody, {{ t }} tr { display:block; }
+    {{ t }} thead tr { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .9rem;
+      padding:.3rem .3rem .5rem; border-bottom:1px solid var(--line); }
+    {{ t }} thead tr::before { content:"Sort by"; color:var(--muted); font-size:11px;
+      text-transform:uppercase; letter-spacing:.06em; }
+    {{ t }} thead th { display:block; width:auto; padding:0; border:0; }
+    {{ t }} tr[data-job] { display:grid; grid-template-columns:minmax(0, 1fr) auto;
+      grid-template-areas:"role score" "company salary" "location posted" "source .";
+      gap:.15rem .9rem;
+      padding:.8rem .3rem; border-bottom:1px solid var(--line); }
+    {{ t }} tr[data-job] td { display:block; height:auto; padding:0; border:0; background:none; }
+    {{ t }} td[data-col="role"] { grid-area:role; }
+    {{ t }} td[data-col="score"] { grid-area:score; }
+    {{ t }} td[data-col="company"] { grid-area:company; }
+    {{ t }} td[data-col="salary"] { grid-area:salary; text-align:right; }
+    {{ t }} td[data-col="location"] { grid-area:location; color:var(--muted); }
+    {{ t }} td[data-col="posted"] { grid-area:posted; text-align:right; }
+    {{ t }} td[data-col="source"] { grid-area:source; }
+    {{ t }} tr[data-job] td[data-col="level"],
+      {{ t }} tr[data-job] td[data-col="status"] { display:none; }
+    {{ t }} .role { display:block; }
+    {{ t }} .role > a:first-child { white-space:normal; font-weight:600; font-size:1.05em; }
+    {{ t }} .role > .pop { margin-left:.25rem; }
+    {{ t }} td[data-col="role"] > .muted, {{ t }} .cell-tools { display:none; }
+    {{ t }} tr[data-job] td.score-cell { display:flex; flex-wrap:wrap; justify-content:flex-end;
+      align-items:center; gap:.35rem; width:auto; overflow:visible; white-space:nowrap;
+      font-weight:700; }
+    /* Hide, Save, then the score at the right edge (their order in the page) */
+    {{ t }} td.score-cell .save, {{ t }} td.score-cell .hide { position:static; visibility:visible; }
+    {{ t }} td.score-cell .save-slot { display:inline-flex; margin-right:.5rem; }
+    {{ t }} td.score-cell .hide { opacity:.45; }
+    {{ t }} td.score-cell .hide img { width:16px; height:16px; }
+    {{ t }} td.score-cell .bad-location { order:1; flex-basis:100%; text-align:right;
+      font-weight:400; }
+    {{ t }} tr.pager td, {{ t }} td[colspan] { display:block; }
+    {% endmacro %}
+    {{ summary_view('table.jobs[data-view=summary]') }}
+    /* Show Columns has nothing to do in the summary view */
+    body:has(table.jobs[data-view=summary]) .table-tools { display:none; }
+    /* Layout: a dropdown whose button is the current layout's icon */
+    details.view-pick > summary, details.feedback-send > summary, details.account > summary {
+      display:inline-flex;
+      align-items:center; padding:.3rem .45rem; }
+    details.view-pick .menu { right:0; min-width:15rem; }
+    details.view-pick .menu label { display:flex; align-items:center; gap:.5rem; padding:.3rem .4rem;
+      border-radius:7px; cursor:pointer; }
+    details.view-pick .menu label:hover { background:var(--hover); }
+    details.view-pick .menu label:has(input:checked) { color:var(--accent); font-weight:600; }
+    details.view-pick .menu label:has(input:focus-visible) { outline:2px solid var(--accent); }
+    /* A small screen: the summary view (Auto), the top bar on one line, the search box and
+       its tools full width */
+    @media (max-width: 640px) {
+      {{ summary_view('table.jobs[data-view=auto]') }}
+      body { padding:0 .75rem 1.5rem; }
+      body > nav { margin:0 -.75rem 1rem; padding:.55rem .25rem .55rem .75rem; gap:.4rem .75rem; }
+      body > nav > a { font-size:14px; white-space:nowrap; }
+      body > nav > a:first-child { font-size:1.15rem; }
+      body > nav details.multi > summary { padding:.2rem .55rem; white-space:nowrap; }
+      /* The icons at the right (layout, feedback, account) closer together: .3rem apart */
+      body > nav > details.multi { margin-left:-.45rem; }
+      body > nav > #banner:empty, body > nav > #banner:has(> span:empty) { display:none; }
+      .list-bar { flex-wrap:wrap; gap:.5rem; }
+      form.filters, form.filters.open { width:100%; }
+      body:has(table.jobs[data-view=auto]) .table-tools { display:none; }
+      details.feedback-send .menu { width:min(22rem, calc(100vw - 1.5rem)); }
+      /* About's tables of rules: each heading above its text, not squeezing it to the right */
+      .about table.rules, .about table.rules tbody, .about table.rules tr,
+        .about table.rules th, .about table.rules td { display:block; }
+      .about table.rules tr { padding:.6rem 0; border-bottom:1px solid var(--line); }
+      .about table.rules th { white-space:normal; padding:0 0 .2rem; border:0; }
+      .about table.rules td { padding:0; border:0; }
+    }
+  </style>
+</head>
+<body{% block body_class %}{% endblock %}>
+  <nav>
+    {# The jobs page's filters ride along in these links, so gnfj leads back to the same list #}
+    {% set keep = ("?" ~ request.url.query) if request.url.query and request.url.path in ("/", "/sources", "/preferences", "/admin", "/about") else "" %}
+    <a href="/{{ keep }}" data-keep-filters><strong>gnfj</strong></a>
+    {% if request.state.user %}
+    {% set guest = request.state.guest %}
+    <a href="/applications"{% if request.url.path == "/applications" %} aria-current="page"{% endif %}>My Jobs</a>
+    {% if not guest %}<a href="/sources{{ keep }}" data-keep-filters{% if request.url.path == "/sources" %} aria-current="page"{% endif %}>Sources</a>{% endif %}
+    {% if reviewing(request.state.user) %}<a href="/review"{% if request.url.path == "/review" %} aria-current="page"{% endif %}>Review</a>{% endif %}
+    <a href="/about{{ keep }}" data-keep-filters{% if request.url.path == "/about" %} aria-current="page"{% endif %}>About</a>
+    <span class="grow"></span>
+    <span id="banner" hx-get="/status" hx-trigger="load"></span>
+    {% block nav_tools %}{% endblock %}
+    <details class="multi feedback-send">
+      <summary title="Send feedback" aria-label="Send feedback"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5a4.5 4.5 0 0 0-2.6 8.2c.4.3.6.8.6 1.3v.5h4V11c0-.5.2-1 .6-1.3A4.5 4.5 0 0 0 8 1.5z"/><path d="M6.2 14.5h3.6"/></svg></summary>
+      <div class="menu">{% with page = request.url.path ~ ("?" ~ request.url.query if request.url.query else ""), sent = none %}{% include "_feedback_form.html" %}{% endwith %}</div>
+    </details>
+    {# The user's name opens Preferences, Admin and Sign out #}
+    <details class="multi account{% if request.url.path in ('/preferences', '/admin', '/resumes', '/feedback') %} current{% endif %}">
+      {% set who = guest.name if guest else request.state.user %}
+      <summary title="{{ who }}" aria-label="Account: {{ who }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="6.5" r="2.2"/><path d="M4 12.6c.9-1.6 2.3-2.4 4-2.4s3.1.8 4 2.4"/></svg></summary>
+      <div class="menu">
+        {% if guest %}<span class="muted small">Guest: your account is deleted in about {{ [((guest.expires_at - now()) / 3600) | round | int, 1] | max }} {{ "hour" if (guest.expires_at - now()) < 5400 else "hours" }}, or when you sign out</span>{% endif %}
+        <a href="/preferences{{ keep }}" data-keep-filters{% if request.url.path == "/preferences" %} aria-current="page"{% endif %}>Preferences</a>
+        {% if not guest %}
+        <a href="/admin{{ keep }}" data-keep-filters{% if request.url.path == "/admin" %} aria-current="page"{% endif %}>Admin</a>
+        <a href="/resumes"{% if request.url.path == "/resumes" %} aria-current="page"{% endif %}>Resumes</a>
+        <a href="/feedback"{% if request.url.path == "/feedback" %} aria-current="page"{% endif %}>Feedback</a>
+        {% endif %}
+        <form method="post" action="/logout"><button type="submit">Sign out</button></form>
+      </div>
+    </details>
+    {% else %}
+    {# Signed out (sign-in, a guest's form): About in a new tab, so a guest's one-time form stays #}
+    <a href="/about"{% if request.url.path == "/about" %} aria-current="page"{% else %} target="_blank" rel="noopener"{% endif %}>About</a>
+    {% endif %}
+  </nav>
+  {% if request.state.user and not request.state.guest %}
+  <div id="flares" hx-get="/flares" hx-trigger="load"></div>
+  {% endif %}
+  {% block content %}{% endblock %}
+  {% block footer %}{% endblock %}
+  {# Application sent, and when (sentdialog.ts): My Jobs and a job's Application sent open it #}
+  <dialog id="sent-dialog" class="sent-dialog">
+    <form method="dialog">
+      <h3 class="sent-title">Application sent</h3>
+      <p class="sent-note muted small"></p>
+      {# Typed, or picked from the calendar the icon opens #}
+      <label for="sent-on">Sent on</label>
+      <div class="date-field">
+        <input type="date" id="sent-on" name="sent_on" required>
+        <button type="button" class="cal-toggle" aria-label="Choose from a calendar" aria-expanded="false"
+          title="Choose from a calendar"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+        <div class="calendar" role="group" aria-label="Choose the date sent" hidden>
+          <div class="cal-head"><button type="button" class="cal-prev" aria-label="Previous month">‹</button>
+            <span class="cal-month"></span>
+            <button type="button" class="cal-next" aria-label="Next month">›</button></div>
+          <div class="cal-grid"></div>
+        </div>
+      </div>
+      <p class="sent-error bad-location small" hidden></p>
+      <div class="dialog-buttons">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="{{ script('dropdowns.js') }}"></script>
+  <script type="module" src="{{ script('reload.js') }}"></script>
+  <script type="module" src="{{ script('sentdialog.js') }}"></script>
+  {# Unsaving a job whose My Jobs entry has files (unsavedialog.ts) #}
+  <dialog id="unsave-dialog" class="sent-dialog">
+    <form method="dialog">
+      <h3>Unsave this job?</h3>
+      <p>Its entry in My Jobs has files that were added by uploading, and they would be
+        deleted with it. If you want them, select Cancel, and download them from
+        <a class="unsave-entry" href="/applications">My Jobs</a> first.</p>
+      <div class="dialog-buttons">
+        <button value="cancel" class="primary" autofocus>Cancel</button>
+        <button value="unsave">Unsave and delete files</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="{{ script('unsavedialog.js') }}"></script>
+  {# Download to Jobs Folder again (folderdialog.ts) #}
+  <dialog id="folder-dialog" class="sent-dialog">
+    <form method="dialog">
+      <h3>Download again?</h3>
+      <p>You already downloaded this job's folder, on <span class="folder-downloaded-on"></span>.</p>
+      <div class="dialog-buttons">
+        <button value="cancel" class="primary" autofocus>Cancel</button>
+        <button value="download">Download again</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="{{ script('folderdialog.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "gnfj-ui",
+  "private": true,
+  "description": "The web UI's TypeScript (ui/src): checked by tsc, bundled per page by esbuild (ui/build.mjs) into ui/dist",
+  "scripts": {
+    "check": "tsc",
+    "bundle": "node ui/build.mjs --dev",
+    "build": "tsc && node ui/build.mjs",
+    "watch": "node ui/build.mjs --dev --watch"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "htmx.org": "2.0.4"
+  }
+}

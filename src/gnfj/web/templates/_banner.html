@@ -1,0 +1,4 @@
+{# data-busy while a fetch or scoring runs: Admin's buttons are disabled meanwhile #}
+{% if s %}<span class="muted"
+  {% if s.busy %}data-busy hx-get="/status" hx-trigger="load delay:1s" hx-target="#banner"{% endif %}
+>{{ s.message }}</span>{% endif %}

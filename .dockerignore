@@ -1,0 +1,15 @@
+# Only what the image copies; never secrets, databases or the profile (it has the resume)
+.git
+.venv
+node_modules
+ui/dist
+__pycache__
+.pytest_cache
+.ruff_cache
+*.db
+*.db-*
+.envrc
+*.env
+_Jobs
+_Profile
+tests

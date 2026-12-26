@@ -1,0 +1,30 @@
+{# The Review tab's two lists; reloads itself when a review is saved #}
+{# hx-disinherit: its swap and target are its own, not the job links' (they fill the panel) #}
+<div id="review-list" hx-get="/review/list?sort={{ sort|urlencode }}" hx-trigger="reviewed from:body, sampled from:body"
+     hx-swap="outerHTML" hx-disinherit="*">
+{% set latest = sort.split(",")[0] if sort else "" %}
+{% macro sortable(name, heading) %}<th class="num"{% if latest.lstrip("-") == name %} aria-sort="{{ 'descending' if latest.startswith('-') else 'ascending' }}"{% endif %}><button type="button" class="sort" data-sort="{{ name }}">{{ heading }}</button></th>{% endmacro %}
+{% for title, rows in (("Pending", pending), ("Reviewed", reviewed)) %}
+<h3>{{ title }} <span class="muted small">{{ rows|length }}</span></h3>
+{% if rows %}
+<table class="stats review-rows">
+  <tr><th><span class="sr-only">Reviewed</span></th><th>Role</th><th>Company</th><th>From</th>{{ sortable("score", "Score") }}{{ sortable("verdict", "Verdict") }}{% if title == "Reviewed" %}<th>Should be</th><th>Why</th>{% endif %}</tr>
+  {% for r in rows %}{% set j = r.job %}
+  <tr data-job="{{ j.id }}" class="{{ 'reviewed' if r.review else 'pending' }}">
+    <td class="mark" title="{{ 'Reviewed' if r.review else 'Not reviewed yet' }}">{{ "✓" if r.review else "○" }}</td>
+    <td><a href="/jobs/{{ j.id }}" hx-get="/jobs/{{ j.id }}" hx-target="#drawer-body">{{ j.title }}</a></td>
+    <td>{{ j.company }}</td>
+    <td class="muted small">{{ r.stratum }}</td>
+    <td class="num {{ band(j.score) if j.score is not none }}">{{ j.score if j.score is not none else "–" }}</td>
+    <td class="{{ (j.verdict or '')|replace(' ', '-') }}">{{ j.verdict or "–" }}</td>
+    {% if title == "Reviewed" %}
+    <td><span class="{{ r.review.should_be }}">{{ r.review.should_be }}</span>{% if r.review.bad_location %}{{ " · " if r.review.should_be }}<span class="bad-location">bad location</span>{% endif %}{% if r.review.level and r.review.level != (j.level or "unspecified") %} · {{ level_names[r.review.level] }}{% endif %}</td>
+    <td class="muted small">{{ r.review.reasons|join(", ") }}{% if r.review.note %} — {{ r.review.note }}{% endif %}</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table>
+{% else %}<p class="muted">None.</p>{% endif %}
+{% endfor %}
+{% if dismissed %}<p class="muted small">{{ dismissed }} dismissed (not reviewed, not listed).</p>{% endif %}
+</div>

@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}My Jobs — gnfj.{% endblock %}
+{% block content %}
+{% macro file_links(v) %}<ul class="app-files">{% for f in v.files %}<li><a href="/applications/versions/{{ v.id }}/files/{{ f|urlencode }}" target="_blank" rel="noopener">{{ f }}</a></li>{% endfor %}</ul>{% endmacro %}
+{% macro job_line(a) -%}
+  {#- The job's flags that the tab doesn't say already (it says saved, application sent) #}
+  {%- if a.job_id %}<a href="/jobs/{{ a.job_id }}">{{ a.job_title }}</a>
+  {%- if a.job_unwanted %} ({{ flag_names["unwanted"] }}){% endif %}
+  {%- elif a.job_source %}a {{ a.job_source }} job no longer here
+  {%- elif a.url %}from <a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.url }}</a>
+  {%- endif %}
+{%- endmacro %}
+{# The entry's job in brief: what the job list shows of it, what its page highlights, and its
+   score's summary, pros and cons #}
+{% macro job_brief(a) %}
+{% set j = jobs.get(a.job_id) if a.job_id else none %}
+{% if j %}<div class="job-brief small">
+  <div>{% if j.score is not none %}<strong class="{{ band(j.score) }}">{{ j.score }}</strong>
+    {%- if j.verdict == 'bad location' %} <span class="bad-location">bad location</span>{% endif %} · {% endif %}
+    {{- j.company }} · {% if j.work_mode and j.work_mode != 'unknown' %}<span class="mode {{ j.work_mode }}">{{ j.work_mode }}</span> {% endif %}{{ j.location }}
+    {%- if j.salary %} · {{ j.salary }}{% endif %}
+    {%- if j.level %} · {{ level_names[j.level] }}{% if j.level_guessed %} (guessed){% endif %}{% endif %}
+    · posted {{ j.posted_at|ago }} · {{ j.source }}</div>
+  {% if j.summary %}<div class="muted">{{ j.summary }}</div>{% endif %}
+  {% if highlighted[j.id] %}<div class="muted">Highlighted: {{ highlighted[j.id]|join(", ") }}</div>{% endif %}
+  {% if j.pros %}<div class="muted">Pros: {{ j.pros|join("; ") }}</div>{% endif %}
+  {% if j.cons %}<div class="muted">Cons: {{ j.cons|join("; ") }}</div>{% endif %}
+</div>{% endif %}
+{% endmacro %}
+{# An entry: in full when it has files or notes; else one line, its Edit icon opening it #}
+{% macro entry(a) %}
+{% if a.versions or a.notes %}{{ entry_full(a, true) }}
+{% else %}
+<details class="entry-compact" id="entry-{{ a.id }}">
+  <summary><strong>{{ a.name }}</strong> <span class="muted small">{{ job_line(a) }}</span>
+    <span class="edit-icon" role="button" title="Edit" aria-label="Edit {{ a.name }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12l-2.6.6L4 10z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+    {% if not a.sent_at %}{# Asks first (myjobs.ts), then posts #}
+    <button type="button" class="delete-icon" data-delete="/applications/{{ a.id }}/delete" data-name="{{ a.name }}"
+      title="Delete" aria-label="Delete {{ a.name }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5M7 7v4M9 7v4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>{% endif %}
+    {{ job_brief(a) }}</summary>
+  {{ entry_full(a, false) }}
+</details>
+{% endif %}
+{% endmacro %}
+{# A sent application: one line (its name, job, when sent, its last update, how many files
+   and notes) opening to the whole entry #}
+{% macro sent_entry(a) %}
+{% set latest = a.versions[0] if a.versions else none %}
+{% set times = [a.sent_at] + ([latest.saved_at] if latest else []) + ([a.notes[0].created_at] if a.notes else []) %}
+{% set files = latest.files|length if latest else 0 %}
+<details class="entry-sent" id="entry-{{ a.id }}">
+  <summary><strong>{{ a.name }}</strong> Application {{ job_line(a) }}
+    <span class="muted small">· sent {{ a.sent_at.strftime("%b %-d, %Y") }}
+      · Last update {{ (times|max).strftime("%b %-d, %Y") }}
+      · {{ files }} {{ "File" if files == 1 else "Files" }}
+      · {{ a.notes|length }} {{ "Comment" if a.notes|length == 1 else "Comments" }}</span></summary>
+  {{ entry_full(a, false) }}
+</details>
+{% endmacro %}
+{% macro entry_full(a, anchor) %}
+{% set latest = a.versions[0] if a.versions else none %}
+<div class="resume-item"{% if anchor %} id="entry-{{ a.id }}"{% endif %}>
+  <div class="what"><strong>{{ a.name }}</strong>
+    {% if a.sent_at %}<span class="sent-mark small" title="{{ a.sent_at.isoformat() }}">Application sent {{ a.sent_at.strftime("%b %-d, %Y") }}</span>{% endif %}
+    {% set j = jobs.get(a.job_id) if a.job_id else none %}
+    <div class="muted small">{{ job_line(a) }}
+      {%- if a.sent_at and j and j.url %} <a href="{{ j.url }}" target="_blank" rel="noopener" class="pop" title="Original posting">↗</a>{% endif %}</div>
+    {{ job_brief(a) }}
+    {% if latest %}
+    <div class="muted small">Version {{ latest.number }}{% if latest.sent %} ({{ latest.sent }}){% endif %}, <span title="{{ latest.saved_at.isoformat() }}">saved {{ latest.saved_at|ago }}</span>
+      ({{ latest.saved_at.strftime("%Y-%m-%d %H:%M") }} UTC)</div>
+    {{ file_links(latest) }}
+    {% if a.versions|length > 1 %}
+    <details class="small"><summary class="muted">Earlier versions</summary>
+      {% for v in a.versions[1:] %}<div class="muted">Version {{ v.number }}{% if v.sent %} ({{ v.sent }}){% endif %}, saved {{ v.saved_at.strftime("%Y-%m-%d %H:%M") }} UTC</div>{{ file_links(v) }}{% endfor %}
+    </details>
+    {% endif %}
+    {% else %}
+    <div class="muted small">No files yet<span title="{{ a.saved_at.isoformat() }}">, saved {{ a.saved_at|ago }}</span></div>
+    {% endif %}
+    {# Notes: any time, sent or not #}
+    {% for n in a.notes %}
+    <div class="app-note"><span class="muted small" title="{{ n.created_at.isoformat() }}">{{ n.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</span>
+      <form method="post" action="/applications/notes/{{ n.id }}/delete" onsubmit='return confirm("Delete this note?")'><button type="submit" class="link small">Delete</button></form>
+      <p>{{ n.text }}</p></div>
+    {% endfor %}
+    <form class="note-add" method="post" action="/applications/{{ a.id }}/notes">
+      <textarea name="text" rows="2" required placeholder="Add a note"></textarea>
+      <button type="submit">Add note</button>
+    </form></div>
+  {% if not request.state.guest %}{# guests: no files; sent ones too: after sending #}
+  {# Upload (myjobs.ts): files chosen, or files or a folder dropped on it, added to its files
+     as the next version; one of the same name as a current file replaces it, if confirmed
+     (not asked when its content is the same: compared with data-version's; those are
+     left out, and nothing changed makes no version).
+     No folder picker: browsers add their own prompt to it #}
+  <div class="upload" data-upload="/applications/{{ a.id }}/update" data-entry="{{ a.id }}"
+    data-files="{{ (latest.files if latest else [])|tojson|forceescape }}"
+    data-version="{{ latest.id if latest else '' }}"
+    title="Choose files for {{ a.name }}, or drop files or a folder here: saved as {{ 'version ' ~ (latest.number + 1) if latest else 'its first version' }}">
+    <button type="button" class="upload-button">Add/Update files</button>
+    <input type="file" class="pick-files" multiple hidden>
+    <span class="upload-msg small" role="status"></span>
+  </div>
+  {% endif %}
+  {% if not a.sent_at %}
+  {# Asks when (sentdialog.ts), then posts it #}
+  <button type="button" data-sent-action="/applications/{{ a.id }}/sent"
+    data-sent-title="{{ a.name }}: application sent"
+    data-sent-note="{{ ('As version ' ~ latest.number ~ '. ' if latest else '') ~ 'Its files can’t get new versions after; Undo takes it back.' }}">Application sent</button>
+  {% else %}
+  <button type="button" class="link small" data-sent-action="/applications/{{ a.id }}/sent-date"
+    data-sent-title="{{ a.name }}: when was it sent?" data-sent-date="{{ a.sent_at.strftime('%Y-%m-%d') }}">Change date</button>
+  <form method="post" action="/applications/{{ a.id }}/unsent" onsubmit='return confirm({{ ("Undo Application sent for " ~ a.name ~ "? Its date goes, and its files can get new versions again.")|tojson }})'>
+    <button type="submit" class="link small">Undo</button>
+  </form>
+  {% endif %}
+</div>
+{% endmacro %}
+<section class="applications">
+<h2>My Jobs</h2>
+<nav class="tabs subtabs">
+  <a href="#saved">Saved</a><a href="#sent">Application Sent</a>
+</nav>
+<div id="panel-saved">
+<p class="muted">The jobs you've saved, and your applications for them, last saved first.
+Saving a job puts it here; so does saving an application's files, below or from the command
+line, in any order. An entry's Add/Update files adds files to the ones it has: choose them, or drop
+files or a whole folder on the button. One with the same name replaces the current one, after
+asking; one the same as the current one is left out. Each upload that changes something is a
+new version; earlier ones stay. Once you've
+applied, mark it Application sent: it keeps the date, its job is marked application sent, and the version
+sent stays as it was; files added after are new versions, marked after sending. Undo takes
+that back.</p>
+{% if error %}<p class="bad-location">{{ error }}</p>{% endif %}
+{# Save an application: a + button opening the form (open again after an error in it);
+   not for guests, who keep no files #}
+{% if not request.state.guest %}
+<details class="add-application"{% if form %} open{% endif %}>
+<summary class="add-button" title="Save an application" aria-label="Save an application">+</summary>
+<form class="resume-upload" method="post" action="/applications" enctype="multipart/form-data">
+  <label>Folder <input type="file" name="files" webkitdirectory multiple></label>
+  <label>or files <input type="file" name="files" multiple></label>
+  <input type="text" name="name" value="{{ form.name or '' }}" placeholder="Name (default: the folder's, or the job's entry)">
+  <input type="text" name="came_from" value="{{ form.came_from or '' }}" placeholder="Where from: job number or URL (optional)">
+  <button type="submit">Save</button>
+</form>
+<p class="muted small">It joins the job's entry if the job already has one, else the entry with
+its name, else it's a new one. Where from left empty: what the folder's start file says, else
+what the entry had. A folder for a job not here adds the job: its title and company from the
+folder's name (Company - Role), its posting, link and location from its .txt files.</p>
+</details>
+{% endif %}
+{# Sort by: the order of the entries below (in the URL, so a reload keeps it) #}
+{% if saved %}<p class="sort-links small"><span class="muted">Sort by</span>
+  {% for value, name in saved_sorts.items() %}{% if value == sort %}<strong aria-current="true">{{ name }}</strong>
+  {% else %}<a href="/applications{{ '?sort=' ~ value if value }}#saved">{{ name }}</a>
+  {% endif %}{% endfor %}</p>{% endif %}
+{% for a in saved %}{{ entry(a) }}
+{% else %}
+<p class="muted">Nothing here: save a job, or an application's files.</p>
+{% endfor %}
+</div>
+<div id="panel-sent" hidden>
+{% for a in applications|selectattr("sent_at")|sort(attribute="sent_at", reverse=true) %}{{ sent_entry(a) }}
+{% else %}
+<p class="muted">No application marked sent yet.</p>
+{% endfor %}
+</div>
+</section>
+{# Upload's: files of the same name as current ones (myjobs.ts) #}
+<dialog id="replace-dialog" class="sent-dialog">
+  <form method="dialog">
+    <h3>Replace files?</h3>
+    <p class="replace-what"></p>
+    <div class="dialog-buttons">
+      <button value="cancel">Cancel</button>
+      <button value="replace" class="primary">Replace</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="{{ script('subtabs.js') }}"></script>
+{# Delete's (myjobs.ts) #}
+<dialog id="delete-dialog" class="sent-dialog">
+  <form method="dialog">
+    <h3>Delete from My Jobs?</h3>
+    <p class="delete-what"></p>
+    <div class="dialog-buttons">
+      <button value="cancel">Cancel</button>
+      <button value="delete" class="primary">Delete</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="{{ script('myjobs.js') }}"></script>
+{% endblock %}

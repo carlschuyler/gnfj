@@ -1,0 +1,22 @@
+{# Admin: the most recent fetch round (the worker records each in the app's database too):
+   when, why, how it went, and each source's jobs, time and error #}
+<h3>Most recent fetch</h3>
+{% if last_fetch %}{% set r = last_fetch %}
+<p>Started {{ r.started_at.strftime("%Y-%m-%d %H:%M") }} UTC,
+  {% if r.reason == "asked" %}asked for{% if r.requested_by %} by {{ r.requested_by }}{% endif %}
+  at {{ r.requested_at.strftime("%H:%M") }} UTC{% else %}scheduled for {{ r.requested_at.strftime("%H:%M") }} UTC{% endif %}.
+  {% if r.outcome == "done" %}Done at {{ r.finished_at.strftime("%H:%M") }} UTC, {{ r.took }}.
+  {% elif r.outcome == "failed" %}Failed at {{ r.finished_at.strftime("%H:%M") }} UTC, after {{ r.took }}.
+  {% else %}Running (or the worker stopped during it).{% endif %}</p>
+{% if r.sources %}
+<table>
+  <tr><th>Source</th><th>Jobs</th><th>Took</th><th>Error</th></tr>
+  {% for x in r.sources %}
+  <tr><td>{{ x.source }}</td><td class="num">{{ "{:,}".format(x.jobs) }}</td><td>{{ x.took }}</td>
+    <td>{{ x.error or "" }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% else %}
+<p class="muted">No fetch recorded yet.</p>
+{% endif %}

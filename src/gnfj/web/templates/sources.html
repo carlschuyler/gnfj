@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Sources — gnfj.{% endblock %}
+{% block content %}
+<section class="sources-page">
+<h2>Sources</h2>
+<p class="muted">Where gnfj's jobs come from. Fetch (on the Admin tab) reads the configured
+ones; the rest were imported from job sites.</p>
+<div class="src-list">
+  <div class="src-row head"><span></span><span>Source</span><span class="num">Jobs</span><span>Boards</span></div>
+  {% for s, boards in tree %}
+  {% set imported %}{% if s not in configured %} <span class="muted small">imported</span>{% endif %}{% endset %}
+  {% if boards %}
+  <details class="src">
+    <summary class="src-row"><span>{{ s }}{{ imported }}</span><span class="num">{{ counts.get(s, 0) }}</span>
+      <span>{{ boards|length }} {{ 'board' if boards|length == 1 else 'boards' }}</span></summary>
+    <p class="companies muted">{{ boards|map(attribute=1)|join(', ') }}</p>
+  </details>
+  {% else %}
+  <div class="src-row"><span></span><span>{{ s }}{{ imported }}</span><span class="num">{{ counts.get(s, 0) }}</span><span></span></div>
+  {% endif %}
+  {% endfor %}
+  {% for s in configured if s not in counts %}
+  <div class="src-row"><span></span><span>{{ s }}</span><span class="num">0</span><span class="muted">no jobs yet</span></div>
+  {% endfor %}
+</div>
+
+{% if limits %}
+<h3>Monthly limits</h3>
+<p class="muted">Sources whose plans limit searches a month, and how many this month's fetches used.</p>
+<ul class="limits">
+  {% for s, limit in limits.items() %}
+  <li>{{ s }}: {{ "{:,}".format(requests.get(s, 0)) }} of {{ "{:,}".format(limit) }} this month{% if s == "adzuna" %} (<a href="/sources/adzuna">its searches</a>){% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<hr>
+{# Sites with no API; the buttons are userscripts/gnfj-import.user.js (its @match lines).
+   "→ gnfj" only on its SCRAPED sites, the first list. #}
+<h2>Job sites</h2>
+<p class="muted">Sites gnfj can't fetch: browse them. With gnfj's import script installed
+(<a href="/howto/import" target="_blank" rel="noopener">How To</a>), their job pages get buttons: <strong>→ gnfj</strong> adds the
+job, and <strong>★ Save to gnfj</strong> adds it as saved.</p>
+<ul class="sites">
+  <li><a href="https://www.elempleo.com/cr/ofertas-empleo/" target="_blank" rel="noopener">elempleo</a></li>
+  <li><a href="https://cr.computrabajo.com/" target="_blank" rel="noopener">Computrabajo</a></li>
+  <li><a href="https://www.buscojobs.cr/" target="_blank" rel="noopener">Buscojobs</a></li>
+</ul>
+<p class="muted">Save only: the script keeps just the link and a title you confirm.</p>
+<ul class="sites">
+  <li><a href="https://www.indeed.com/" target="_blank" rel="noopener">Indeed</a></li>
+  <li><a href="https://cr.indeed.com/" target="_blank" rel="noopener">Indeed Costa Rica</a></li>
+  <li><a href="https://www.linkedin.com/jobs/" target="_blank" rel="noopener">LinkedIn</a></li>
+</ul>
+</section>
+{% endblock %}

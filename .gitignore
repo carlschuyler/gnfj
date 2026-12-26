@@ -1,0 +1,20 @@
+.venv/
+__pycache__/
+*.db
+*.db-*
+.ruff_cache/
+.pytest_cache/
+.envrc
+node_modules/
+ui/dist/
+gnfj.env
+analysis/data/
+.ipynb_checkpoints/
+worker-task-scripts/deploymentrc-secrets.sh
+worker-task-scripts/local-settings.ps1
+
+# Mac
+.DS_Store
+/_Jobs
+/_Profile
+/_Curriculum

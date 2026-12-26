@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{# The view, in the top bar: Auto (a few lines a job on a small screen, else the table), Table or
+   Summary. Its radios belong to the filter form (form=), so the URL keeps the choice #}
+{% block nav_tools %}
+{% set view = f.view if f.view in ("table", "summary") else "" %}
+{% set views = (
+  ("", "Auto", "summary on a small screen, else the table", '<rect x="1.5" y="3" width="9" height="7" rx="1"/><path d="M4 13h4M6 10v3"/><rect x="11.5" y="6" width="3.5" height="7" rx=".8"/>'),
+  ("table", "Table", "", '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 6h13M1.5 9.5h13M6 6v7.5"/>'),
+  ("summary", "Summary", "a few lines a job", '<path d="M2 3h8M2 5.5h12M2 10h8M2 12.5h12"/>'),
+) %}
+{# The button shows the layout's icon only; the menu, each one's icon and name #}
+<details class="multi view-pick">
+  {% for value, name, _, icon in views if value == view %}<summary title="Layout: {{ name }}" aria-label="Layout: {{ name }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ icon|safe }}</svg></summary>{% endfor %}
+  <div class="menu" role="radiogroup" aria-label="Layout">
+    {% for value, name, note, icon in views %}<label data-icon="{{ icon }}"><input type="radio" class="sr-only" name="view" value="{{ value }}" form="filters" data-local{% if view == value %} checked{% endif %}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ icon|safe }}</svg> <span>{{ name }}{% if note %} <span class="muted small">{{ note }}</span>{% endif %}</span></label>{% endfor %}
+  </div>
+</details>
+{% endblock %}
+{% block content %}
+{% if scoring %}{% with pending = true, done = progress[0], total = progress[1], eta = progress[2], in_round = progress[3] %}{% include "_scoring.html" %}{% endwith %}{% endif %}
+{# While the list reloads (htmx marks the form meanwhile), once that has taken 700 ms: the
+   page dimmed, a pill in the middle; quicker reloads show nothing #}
+<div class="loading-screen"><span class="loading-pill" role="status"><span class="spinner"
+  aria-hidden="true"></span> Loading jobs…</span></div>
+<div class="list-bar">
+<form class="filters" id="filters" hx-get="/jobs" hx-target="#rows" hx-trigger="input changed delay:300ms, change, submit">
+  {# Search, then an icon that opens the other filters below, over the page #}
+  <span class="search-field">
+    <input type="search" name="q" placeholder="Search title, company, text" value="{{ f.q }}">
+  </span>
+  {# Enabled while the filters differ from the defaults (then "Back to defaults"; at them,
+     disabled, "My filters": filters.ts); the search, columns and sort stay #}
+  <button type="button" class="clear-filters" disabled data-defaults="{{ default_query }}"
+    data-keys="{{ reset_keys }}">My filters</button>
+  <button type="button" class="filter-toggle" aria-expanded="false" aria-controls="filter-panel" title="Filters"
+    aria-label="Filters"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M4 8h8M6 12h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  <input type="hidden" name="page" value="{{ page if page > 1 else '' }}">
+  <input type="hidden" name="sort" value="{{ f.sort }}">
+  <div class="filter-panel" id="filter-panel">
+    <div class="field"><span class="field-label">Score</span>
+    {# A range: at least the first, below the second (as the score bands are) #}
+    <span class="score-range">
+    <select name="min_score" aria-label="Lowest score">
+      <option value="">Any score</option>
+      {% for n in (85, 70, 60, 40) %}<option value="{{ n }}"{% if f.min_score == n|string %} selected{% endif %}>≥ {{ n }}</option>{% endfor %}
+    </select>
+    <select name="max_score" aria-label="Score below">
+      <option value="">No maximum</option>
+      {% for n in (85, 70, 60, 40) %}<option value="{{ n }}"{% if f.max_score == n|string %} selected{% endif %}>&lt; {{ n }}</option>{% endfor %}
+    </select>
+    </span>
+    </div>
+    <div class="field"><span class="field-label">Sources</span>
+    <details class="multi sources">
+      <summary>All sources</summary>
+      <div class="menu">
+        <div class="tools">
+          <button type="button" class="clear">Clear</button>
+          <button type="button" class="icon collapse-all" title="Collapse all groups" aria-label="Collapse all groups"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7.1 2 6 3.1l6 6 6-6L16.9 2 12 6.9ZM12 14.9l-6 6L7.1 22l4.9-4.9 4.9 4.9 1.1-1.1Z"/></svg></button>
+          <button type="button" class="icon expand-all" title="Expand all groups" aria-label="Expand all groups"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 22 6 16l1.1-1.1 4.9 4.9 4.9-4.9L18 16Zm-4.9-12.9L6 8l6-6 6 6-1.1 1.1L12 4.2Z"/></svg></button>
+          <input type="search" class="find" placeholder="Find a source" aria-label="Find a source" data-local>
+        </div>
+        <div class="show-bar">
+          <button type="button" data-show="all" aria-pressed="true">All</button>
+          <button type="button" data-show="in">Selected</button>
+          <button type="button" data-show="out">Not selected</button>
+        </div>
+        {% for s, boards in sources %}
+          {% if boards %}
+            <details class="group" open>
+              <summary><input type="checkbox" class="parent" value="{{ s }}"> {{ s }}</summary>
+              {% for board, company in boards %}<label class="sub"><input type="checkbox" class="child" data-parent="{{ s }}" value="{{ s }}:{{ board }}"{% if s in f.source or s ~ ":" ~ board in f.source %} checked{% endif %}> {{ company }}</label>{% endfor %}
+            </details>
+          {% else %}<label><input type="checkbox" name="source" value="{{ s }}"{% if s in f.source %} checked{% endif %}> {{ s }}</label>{% endif %}
+        {% endfor %}
+      </div>
+    </details>
+    </div>
+    <div class="field"><span class="field-label">Company</span>
+    <details class="multi companies">
+      <summary>All companies</summary>
+      <div class="menu">
+        <div class="tools">
+          <button type="button" class="clear">Clear</button>
+          <input type="search" class="find" placeholder="Find a company" aria-label="Find a company" data-local>
+        </div>
+        <div class="show-bar pick-bar">
+          <button type="button" data-show="all" aria-pressed="true">All</button>
+          <button type="button" data-show="in">Selected</button>
+          <button type="button" data-show="out">Not selected</button>
+        </div>
+        <div class="show-bar sort-bar" role="group" aria-label="Sort companies">
+          <button type="button" data-sort="name" aria-pressed="true">A–Z</button>
+          <button type="button" data-sort="jobs">Most jobs</button>
+        </div>
+        <div class="company-list">{% include "_companies.html" %}</div>
+      </div>
+    </details>
+    </div>
+    <div class="field"><span class="field-label">Location</span>
+    {# All, or any of the kinds: checking All unchecks them, checking one unchecks All
+       (filters.ts); none checked is All #}
+    {% set kinds = f.kinds() %}
+    <span class="saved-boxes location-boxes">
+      <label><input type="checkbox" class="loc-all"{% if not kinds %} checked{% endif %}> All</label>
+      {# Relocate: only with places to relocate to (Preferences) #}
+      {% for value, name in location_kinds.items() %}{% set off = value == "relocate" and not relocates %}<label{% if off %} class="disabled" title="Add places you'd relocate to in Preferences"{% endif %}><input type="checkbox" name="loc" value="{{ value }}"{% if value in kinds %} checked{% endif %}{% if off %} disabled{% endif %}> {{ name }}</label>{% endfor %}
+    </span>
+    {# Only with On-Site or Relocate: jobs there whose listing doesn't say on site, hybrid or
+       remote (filters.ts shows and hides it) #}
+    <label class="unspecified"{% if not ("local" in kinds or "relocate" in kinds) %} hidden{% endif %}><input type="checkbox" name="unspecified" value="1"{% if f.unspecified %} checked{% endif %}> Include unspecified</label>
+    </div>
+    <div class="field"><span class="field-label">Freshness</span>
+    <select name="age">
+      {% for value, name in ages %}
+      <option value="{{ value }}"{% if f.age == value %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    </div>
+    <div class="field"><span class="field-label">Level</span>
+    <span class="saved-boxes level-boxes">
+      {% for value, name in level_names.items() %}<label><input type="checkbox" name="level" value="{{ value }}"{% if value in f.level %} checked{% endif %}> {{ name }}</label>{% endfor %}
+    </span>
+    </div>
+    <div class="field"><span class="field-label">Pay</span>
+    <details class="multi pay">
+      <summary>Any pay</summary>
+      <div class="menu">
+        {% for value, name in (("", "Any pay"), ("hourly", "Hourly"), ("not-hourly", "Not hourly")) %}
+        <label><input type="radio" name="pay" value="{{ value }}"{% if f.pay == value %} checked{% endif %}> {{ name }}</label>
+        {% endfor %}
+        <hr>
+        <label class="range">Min <input type="number" name="pay_min" min="0" step="any" value="{{ f.pay_min }}"></label>
+        <label class="range">Max <input type="number" name="pay_max" min="0" step="any" value="{{ f.pay_max }}"></label>
+        <span class="muted small per">per year</span>
+      </div>
+    </details>
+    </div>
+    {# The kinds of job shown: a job shows if any of its kinds is checked. Each row's Only this
+       checks just it; the last one checked can't be unchecked (filters.ts) #}
+    {% set included = f.included() %}
+    <div class="field"><span class="field-label">Show</span>
+    <details class="multi include" data-default="{{ default_include|join(" ") }}">
+      <summary>{% for k in included %}{{ include_names[k] }}{% if not loop.last %}, {% endif %}{% endfor %}</summary>
+      <div class="menu">
+        {% for value, name in include_names.items() %}<label{% if value == "hidden" %} title="Jobs from the companies and sources you hide (Preferences), and ones that need a clearance unless you include them"{% elif value == "other" %} title="Jobs not saved, sent or not interested, from companies and sources not hidden"{% endif %}><input type="checkbox" name="include" value="{{ value }}"{% if value in included %} checked{% endif %}> {{ name }}</label>{% endfor %}
+      </div>
+    </details>
+    </div>
+    {# Saves the filters set now (not the search or companies) as the ones the list
+       opens with; Preferences, Defaults lists them #}
+    <div class="field defaults-field"><span class="field-label"></span>
+    <span><button type="button" hx-post="/preferences/default-filters" hx-include="#filters"
+      hx-target="next .saved" hx-swap="innerHTML">Make these my defaults</button> <span class="saved"></span></span>
+    </div>
+  </div>
+</form>
+{# Not a filter, so outside the filter box; its boxes still belong to the form (form=), so
+   the URL keeps them and the server draws the same columns #}
+<div class="table-tools">
+  <details class="multi columns">
+    <summary>Show Columns…</summary>
+    <div class="menu">
+      {% for name, heading, _ in columns %}<label><input type="checkbox" name="cols" form="filters" data-local value="{{ name }}"{% if name in vis %} checked{% endif %}> {{ heading }}</label>{% endfor %}
+    </div>
+  </details>
+</div>
+</div>
+<script type="module" src="{{ script('filters.js') }}"></script>
+<script type="module" src="{{ script('drawer.js') }}"></script>
+<script type="module" src="{{ script('columns.js') }}"></script>
+<div class="table-wrap">
+{# data-view: summary shows each job as a few lines, auto does on a small screen (base.html) #}
+<table class="jobs" data-view="{{ f.view if f.view in ('table', 'summary') else 'auto' }}">
+  {# Starting widths: Role and Location get the most, and don't wrap #}
+  <colgroup>{% for name, _, width in columns if name in vis %}<col data-col="{{ name }}" style="width:{{ width }}">{% endfor %}</colgroup>
+  {# A header's button sorts by it (columns.ts); aria-sort says how it's sorted now #}
+  <thead><tr>{% for name, heading, width in columns %}<th data-col="{{ name }}" data-width="{{ width }}"{% if name not in vis %} hidden{% endif %}
+    {%- set latest = f.sort.split(",")[0] %}{% if latest.lstrip("-") == name %} aria-sort="{{ 'descending' if latest.startswith('-') else 'ascending' }}"{% endif %}><button type="button" class="sort" data-sort="{{ name }}">{{ heading }}</button></th>{% endfor %}</tr></thead>
+  {# Loads again, with the filters as they are, when the scoring note says more jobs are
+     scored ("scored"); asked by the rows, not the form, so the loading screen stays away #}
+  <tbody id="rows" hx-get="/jobs" hx-include="#filters" hx-trigger="scored from:body"
+    hx-swap="innerHTML">{% include "_rows.html" %}</tbody>
+</table>
+</div>
+<aside id="drawer" aria-hidden="true" aria-label="Job">
+  <div class="grip" title="Drag to resize" role="separator" aria-orientation="vertical"></div>
+  <div class="scroll">
+    <button type="button" class="close" title="Close (Esc)" aria-label="Close">×</button>
+    <div id="drawer-body"></div>
+  </div>
+</aside>
+{% endblock %}

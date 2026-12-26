@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Preferences — gnfj.{% endblock %}
+{% block content %}
+<p class="muted">Two kinds of preferences. <strong>Scoring</strong>: your Profile, what
+every job's score for you is worked out from. <strong>Job list</strong>: Home, My Sources, My
+Hidden Companies, Opt-In and Defaults, which decide what the job list shows and how it opens;
+they never change a score.</p>
+<nav class="tabs subtabs">
+  <span class="tab-group">Scoring</span><a href="#profile">Profile</a><a href="#about-profile">About Your Profile</a>
+  <span class="tab-group">Job list</span><a href="#home">Home</a><a href="#my-sources">My Sources</a><a href="#hidden-companies">My Hidden Companies</a><a href="#opt-in">Opt-In</a><a href="#defaults">Defaults</a>
+</nav>
+<section id="panel-profile">
+<form class="prefs" hx-post="/preferences" hx-target="find .saved">
+<p class="muted">What jobs are scored against for you: everyone has their own, and their own
+scores (see <a href="#about-profile">About Your Profile</a>). One entry per
+line; lines starting with # are notes. Places match whole words in any case. Skills match
+whole words; one with a capital letter matches exactly ("REST", but not "rest").</p>
+<div class="pref">
+  <strong>Persona</strong> <span class="muted small">Optional. A role decides which job titles
+  earn points and which subject areas earn a bonus; a career point gives +10 for jobs at your
+  level, −20 for ones two or more levels away, and +10 for titles like Intern or Director that
+  fit it. None: titles are scored for a mix of software, language, product, research and writing work.</span>
+  <label>Role <select name="persona_role">
+    <option value="">None</option>
+    {% for key, r in roles.items() %}<option value="{{ key }}"{% if prefs["persona_role"] == key %} selected{% endif %}>{{ r.label }}</option>{% endfor %}
+  </select></label>
+  <label>Career point <select name="persona_career">
+    <option value="">None</option>
+    {% for key, c in careers.items() %}<option value="{{ key }}"{% if prefs["persona_career"] == key %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+  </select></label>
+</div>
+{% for name, label, help in (
+  ("preferred_locations", "Top-choice places", "+10 points; +5 when a listing doesn't say which (no state given). Include the state for a town that also exists elsewhere."),
+  ("locations", "Other places", "Fine to work in: no points. A job placed somewhere on none of these lists (and not remote and open to the US) is marked bad location."),
+  ("relocate", "Relocate", "Places you'd move to: fine to work in, no points. The job list's Relocate filter shows the jobs there."),
+  ("skills", "Skills", "+4 each one a job mentions, up to +30. Write them as job ads do. A common technology a job names that isn't here costs 3 points (up to −24)."),
+  ("avoid", "Avoid", "What you don't want, as job ads write it (.NET, QA, Android…): −20 in a job's title, −5 each in its text (up to −15)."),
+  ("languages", "Languages", 'One per line, as "Spanish: fluent". Fluent earns points when a job needs it; other levels are noted as cons.'),
+) %}
+{# Places boxes: Lookup under them (places.ts) #}
+{% set places = name in ("preferred_locations", "locations", "relocate") %}
+{% if places %}<div class="places-field">{% endif %}
+<label class="pref">
+  <strong>{{ label }}</strong> <span class="muted small">{{ help }}</span>
+  <textarea name="{{ name }}" rows="{{ 6 if name == 'languages' else 10 }}" spellcheck="false">{{ prefs[name] }}</textarea>
+</label>
+{% if places %}{% include "_places_lookup.html" %}</div>{% endif %}
+{% endfor %}
+<p><button type="submit">Save</button> <span class="saved"></span></p>
+</form>
+</section>
+<section id="panel-home" hidden>
+<form class="prefs" hx-post="/preferences" hx-target="find .saved">
+<div class="places-field">
+<label class="pref">
+  <span class="muted">Places near home, one per line, matched as whole words in any case.
+  The job list's On-Site filter uses them; they don't change scores. A US ZIP code or city,
+  then Lookup, gives the places within 50 miles.</span>
+  <textarea name="home" rows="6" spellcheck="false">{{ prefs["home"] }}</textarea>
+</label>
+{% include "_places_lookup.html" %}
+</div>
+<p><button type="submit">Save</button> <span class="saved"></span></p>
+</form>
+</section>
+<section id="panel-my-sources" hidden>
+<form class="prefs" hx-post="/preferences" hx-target="find .saved">
+<p class="muted">The sources whose jobs show in the job list (not scoring). Uncheck one, or some of a
+source's boards, to leave their jobs out (Filters, Show: Hidden companies and sources still shows them).
+<strong>Hide</strong> on a job's source unchecks it here. A source with every board unchecked
+stays hidden as it gets new boards.</p>
+<div class="my-sources-tools">
+  <div class="tabs show-bar my-sources-show">
+    <a href="#my-sources" data-show="all" aria-current="true">All</a><a href="#my-sources" data-show="in">Selected</a><a href="#my-sources" data-show="out">Not selected</a>
+  </div>
+  <button type="button" class="icon collapse-all" title="Collapse all groups" aria-label="Collapse all groups"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7.1 2 6 3.1l6 6 6-6L16.9 2 12 6.9ZM12 14.9l-6 6L7.1 22l4.9-4.9 4.9 4.9 1.1-1.1Z"/></svg></button>
+  <button type="button" class="icon expand-all" title="Expand all groups" aria-label="Expand all groups"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 22 6 16l1.1-1.1 4.9 4.9 4.9-4.9L18 16Zm-4.9-12.9L6 8l6-6 6 6-1.1 1.1L12 4.2Z"/></svg></button>
+</div>
+<div class="my-sources">
+  {% for s, on, boards in my_sources %}
+  <input type="hidden" name="my_sources_listed" value="{{ s }}">
+  {% if boards %}
+  <details class="group">
+    <summary><input type="checkbox" class="parent" value="{{ s }}"> {{ s }}
+      <span class="muted small">{{ boards|length }} {{ 'board' if boards|length == 1 else 'boards' }}</span></summary>
+    {% for b, company, b_on in boards %}
+    <input type="hidden" name="my_sources_listed" value="{{ s }}:{{ b }}">
+    <label class="sub"><input type="checkbox" class="child" data-parent="{{ s }}" name="my_source" value="{{ s }}:{{ b }}"{% if b_on %} checked{% endif %}> {{ company }}</label>
+    {% endfor %}
+  </details>
+  {% else %}
+  <label><input type="checkbox" name="my_source" value="{{ s }}"{% if on %} checked{% endif %}> {{ s }}</label>
+  {% endif %}
+  {% endfor %}
+</div>
+<p><button type="submit">Save</button> <span class="saved"></span></p>
+</form>
+</section>
+<section id="panel-hidden-companies" hidden>
+<form class="prefs" hx-post="/preferences" hx-target="find .saved">
+<label class="pref">
+  <span class="muted">Jobs from these companies never show in the job list (not scoring). One per line, named
+  as the list names them; lines starting with # are notes. <strong>Hide</strong> in the job
+  list's Company filter adds a company here; delete its line to see its jobs again.</span>
+  <textarea name="hidden_companies" rows="16" spellcheck="false">{{ prefs["hidden_companies"] }}</textarea>
+</label>
+<p><button type="submit">Save</button> <span class="saved"></span></p>
+</form>
+</section>
+<section id="panel-opt-in" hidden>
+<form class="prefs" hx-post="/preferences" hx-target="find .saved">
+<p class="muted">Jobs left out of the job list unless you choose to see them (Status: Only
+hidden still shows them). Not scoring: a clearance requirement costs points either way.</p>
+<input type="hidden" name="opt_in_listed" value="1">
+<label><input type="checkbox" name="include_clearance" value="1"{% if prefs["include_clearance"] == "1" %} checked{% endif %}>
+  Include jobs that require clearance</label>
+<p><button type="submit">Save</button> <span class="saved"></span></p>
+</form>
+</section>
+<section id="panel-defaults" hidden>
+<p class="muted">The filters the job list opens with when none are set, and goes back to with
+<strong>Back to defaults</strong> (not scoring). To change them, set the filters you want there and choose <strong>Make these my
+defaults</strong> at the bottom of its filters. The search, sources and companies aren't
+defaults (see My Sources and My Hidden Companies).</p>
+{% if defaults %}
+<table class="rules">{% for label, value in defaults %}<tr><th>{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</table>
+<form method="post" action="/preferences/default-filters/reset"><p><button type="submit">Reset: no defaults</button></p></form>
+{% else %}
+<p>No defaults: the job list opens with every filter off.</p>
+{% endif %}
+</section>
+<section id="panel-about-profile" class="about" hidden>
+<p>Your profile is the lists on the <a href="#profile">Profile</a> tab: where you'd work,
+your skills, what you avoid and your languages. Jobs are scored against them, so they're worth
+building with care. A good way is to start from notes in your own words, then turn those into
+the words job listings use.</p>
+
+<h3>1. Write down what you're looking for</h3>
+<ul>
+  <li><strong>Where you'd work</strong>, best first: regions, countries or cities, and whether
+    remote work suits you.</li>
+  <li><strong>Where home is</strong>: your town or area.</li>
+  <li><strong>Your skills</strong>: technologies, tools, methods and specialties. Your resume
+    is a good source for ones you'd forget.</li>
+  <li><strong>The languages you speak</strong>, each with your honest level.</li>
+</ul>
+
+<h3>2. Turn the notes into lists</h3>
+<p>Every entry matches a whole word or phrase in a listing, so write entries the way listings
+write them. Add nothing your notes don't say.</p>
+<table class="rules">
+  <tr><th>Top-choice places</th><td>The places you'd like most; they earn extra points. A town
+    name that also exists elsewhere needs its state ("Louisville, CO", not just
+    "Louisville", which also matches Kentucky).</td></tr>
+  <tr><th>Other places</th><td>Every other place you'd accept, spelled out as listings name
+    it. A region becomes its towns: "the Front Range" becomes each city and town along it,
+    "Europe" becomes Europe, each country and its major cities. Leave out "Remote": remote
+    jobs open to you are recognized on their own. Never use a bare two-letter code that
+    also means something else ("CO" is Colombia too).</td></tr>
+  <tr><th>Home</th><td>Every place name in your home area as listings write it: the state or
+    region, its cities and towns. It can be wider than your places, because it only feeds
+    the home filters, not the score.</td></tr>
+  <tr><th>Skills</th><td>Written as job ads write them ("Elasticsearch", "Spring Boot",
+    "PostgreSQL"). No soft skills, degrees or generic words like "software". Avoid names
+    that are ordinary words ("Golang", not "Go"); a capitalized entry matches exactly
+    ("REST" but not "rest"), which is what makes one like "Swift" safe.</td></tr>
+  <tr><th>Languages</th><td>One per line with its level, as "Spanish: fluent". Use fluent,
+    intermediate or basic, and don't round up: fluent earns points when a job needs the
+    language, and a lower level is shown as a con. Include your native language.</td></tr>
+</table>
+<p>Lines starting with # are notes to yourself, handy for grouping long lists ("Front Range",
+"Europe").</p>
+
+<h3>3. Check the results</h3>
+<p>After saving, jobs already scored keep their old scores until they're scored again. Look at
+some jobs in your best places: none should say <span class="bad-location">bad location</span>.
+If one does, its place is missing from your lists.</p>
+</section>
+{% include "_places_help.html" %}
+<script type="module" src="{{ script('preferences.js') }}"></script>
+<script type="module" src="{{ script('subtabs.js') }}"></script>
+{% endblock %}

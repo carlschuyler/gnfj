@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Run gnfj from anywhere, without `uv run`. No args starts the web UI; otherwise args go
+# to the gnfj CLI (e.g. `gnfj fetch`, `gnfj score -n 20`). The UI needs the pages' scripts
+# built first (npm run bundle).
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+uv="${UV:-$(command -v uv || echo "$HOME/.local/bin/uv")}"
+if [[ $# -eq 0 ]]; then
+  echo "gnfj UI: http://localhost:8002 (Ctrl+C to stop)"
+  exec "$uv" run gnfj serve
+fi
+exec "$uv" run gnfj "$@"

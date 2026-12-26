@@ -1,0 +1,57 @@
+{# The job list's note while the user's jobs are scored in the background: asked again every
+   `poll` seconds (GET /scoring, with how many it had seen) until done, then it says so and
+   stops asking; when more are scored the answer tells the list to load again ("scored") #}
+{% if pending %}
+<div id="scoring-note" class="scoring-note" role="status" hx-get="/scoring?seen={{ done }}" hx-trigger="every {{ poll or 10 }}s" hx-swap="outerHTML">
+  <span class="spinner" aria-hidden="true"></span>
+  <div class="scoring-body">
+  {% if in_round %}{% set r = in_round %}
+  {# A fetch round's: its new jobs saved (with their fits) of those fetched so far, from 0;
+     a bar of them, each stage's share (saved, fitted, scored, only fetched) in its own shade #}
+  <span>Adding new jobs: Saved {{ "{:,}".format(done) }} of {{ "{:,}".format(total) }} fetched
+  ({{ done * 100 // total if total else 0 }}%){% if eta %}, {{ eta }} left{% endif %}. Meanwhile the list shows those added so far.</span>
+  <div class="round-bar" role="img" aria-label="Of {{ r.fetched }} fetched: {{ r.saved }} saved, {{ r.fit }} fitted, {{ r.scored }} scored">
+    {% for cls, n in (("saved", r.saved), ("fit", r.fit - r.saved), ("scored", r.scored - r.fit), ("fetched", r.fetched - r.scored)) %}{% if n %}<span class="{{ cls }}" style="flex-grow:{{ n }}"></span>{% endif %}{% endfor %}
+  </div>
+  {# Each stage's running total, in the pipeline's order; then what the round is doing #}
+  <div class="chart-axis"><span>
+    <i class="key fetched"></i> fetched {{ "{:,}".format(r.fetched) }}
+    <i class="key scored"></i> scored {{ "{:,}".format(r.scored) }}
+    <i class="key fit"></i> fitted {{ "{:,}".format(r.fit) }}
+    <i class="key saved"></i> saved {{ "{:,}".format(r.saved) }}</span>
+    <span>{% if r.stage == "finishing" %}Fetching done; finishing up (marking the jobs already here that are still listed){% else %}Still fetching from the job sites{% endif %}</span></div>
+  {% else %}
+  <span>Scoring all your jobs{% if total %}: {{ "{:,}".format(done) }} of {{ "{:,}".format(total) }}
+  ({{ done * 100 // total }}%){% if eta %}, {{ eta }} left{% endif %}{% endif %}. Meanwhile the list shows those scored so far.</span>
+  {% endif %}
+  {% if chart %}
+  {# Jobs by the day they were posted, the scored part of each bar filled in (the newest are
+     scored first), the oldest few in one bar first; a bar's tooltip gives its days and counts #}
+  <svg class="scoring-chart" viewBox="0 0 {{ chart.n }} 30" preserveAspectRatio="none" role="img"
+    aria-label="Jobs by the day they were posted, {{ chart.first }} to today{% if chart.older %} (older ones in the first bar){% endif %}, the scored ones filled in, heights on a log scale">
+    {% for b in chart.bars %}{% if b.total %}<g{% if b.older %} class="older"{% endif %}><title>{{ b.title }}</title>
+      <rect class="todo" x="{{ loop.index0 + 0.1 }}" width=".8" y="{{ 30 - [b.total * 30, 0.8]|max|round(2) }}" height="{{ [b.total * 30, 0.8]|max|round(2) }}"/>
+      {% if b.scored %}<rect class="done" x="{{ loop.index0 + 0.1 }}" width=".8" y="{{ 30 - [b.scored * 30, 0.8]|max|round(2) }}" height="{{ [b.scored * 30, 0.8]|max|round(2) }}"/>{% endif %}</g>{% endif %}
+    {% endfor %}
+  </svg>
+  <div class="chart-axis"><span>{{ chart.first }}{% if chart.older %} (first bar: earlier){% endif %}</span>
+    <span><i class="key done"></i> scored <i class="key todo"></i> still to score
+      <span class="scale">· heights: log scale</span></span>
+    <span>today</span></div>
+  {% endif %}
+  </div>
+</div>
+{% else %}
+{# Show them: the page again at its own address, so the search, filters and sort it has stay
+   (the list keeps them in the URL); a spinner meanwhile #}
+<div id="scoring-note" class="scoring-note done" role="status">
+  {% if done < total %}
+  <span>Scoring your jobs was stopped at {{ "{:,}".format(done) }} of {{ "{:,}".format(total) }}.
+  The list shows those scored.</span>
+  {% else %}
+  <span>All {{ "{:,}".format(total) }} jobs have been scored for you. You're all set!</span>
+  {% endif %}
+  <a href="" class="show-all" onclick="this.closest('.scoring-note').classList.add('loading')">Show them</a>
+  <span class="loading-all"><span class="spinner" aria-hidden="true"></span> Loading…</span>
+</div>
+{% endif %}

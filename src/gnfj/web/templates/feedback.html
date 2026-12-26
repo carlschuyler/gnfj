@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Feedback — gnfj.{% endblock %}
+{% block content %}
+<section class="feedback">
+<h2>Feedback</h2>
+<form method="get" action="/feedback" class="feedback-search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search messages and senders">
+  <button type="submit">Search</button>
+</form>
+{% for f in items %}
+<article class="feedback-item">
+  <div class="muted small"><span title="{{ f.created_at.isoformat() }}">{{ f.created_at|ago }}</span>
+    · {{ f.email }} · from <a href="{{ f.page }}">{{ f.page }}</a></div>
+  <p>{{ f.message }}</p>
+</article>
+{% else %}
+<p class="muted">{{ "Nothing matches." if q else "No feedback yet." }}</p>
+{% endfor %}
+</section>
+{% endblock %}
